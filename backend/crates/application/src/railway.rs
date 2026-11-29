@@ -111,6 +111,8 @@ pub struct RailwayServiceInstance {
     pub service_name: String,
     pub environment_id: RailwayEnvironmentId,
     pub snapshot: InstanceSnapshot,
+    /// Domínios personalizados (exclui os `*.up.railway.app`).
+    pub custom_domains: Vec<String>,
 }
 
 /// Estado da cota exposto ao dashboard.

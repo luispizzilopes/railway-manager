@@ -28,6 +28,20 @@ describe('dashboard', () => {
     expect(within(rows[2]).getByText('Com falha')).toHaveAttribute('data-freshness', 'unavailable')
   })
 
+  it('mostra o domínio personalizado sob o nome do projeto, só quando existe', async () => {
+    const data = dashboard([card({})])
+    data.projects[0].custom_domains = ['app.exemplo.com']
+    mockFetch({ 'GET /api/dashboard': data })
+    const { unmount } = renderWithProviders(<Dashboard />)
+    expect(await screen.findByRole('link', { name: 'app.exemplo.com' })).toHaveAttribute('href', 'https://app.exemplo.com')
+    unmount()
+
+    mockFetch({ 'GET /api/dashboard': dashboard([card({})]) })
+    renderWithProviders(<Dashboard />)
+    await screen.findAllByTestId('instance-row')
+    expect(screen.queryByRole('link', { name: /exemplo\.com/ })).not.toBeInTheDocument()
+  })
+
   it('sem credencial: orienta o cadastro e desabilita ações', async () => {
     mockFetch({
       'GET /api/dashboard': dashboard([card({})], {

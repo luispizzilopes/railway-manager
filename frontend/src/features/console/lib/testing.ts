@@ -41,6 +41,7 @@ function project(id: string, name: string, n: number, instances: Spec[]): Dashbo
         .filter(([, e]) => e === env)
         .map(([service, , state]) => card({ id: `${name}/${service}@${env}`, service_name: service, state })),
     })),
+    custom_domains: [],
     next_action: null,
   }
 }

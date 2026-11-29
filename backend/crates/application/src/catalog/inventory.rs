@@ -336,7 +336,11 @@ impl InventoryService {
                         let snapshot = found
                             .get(&v.service.railway_service_id)
                             .map(|i| &i.snapshot);
-                        let observation = observation(snapshot, self.clock.now());
+                        let mut observation = observation(snapshot, self.clock.now());
+                        observation.custom_domains = found
+                            .get(&v.service.railway_service_id)
+                            .map(|i| i.custom_domains.clone())
+                            .unwrap_or_default();
                         if observation.not_found {
                             report.not_found += 1;
                         }
@@ -378,6 +382,7 @@ pub fn observation(
         not_found: o.not_found,
         latest_deployment_id: latest.map(|d| d.id.clone()),
         latest_deployment_status: latest.map(|d| d.status),
+        custom_domains: vec![],
         observed_at: now,
     }
 }

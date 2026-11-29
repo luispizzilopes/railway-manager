@@ -9,6 +9,11 @@ fragment InstanceFields on ServiceInstance {
   serviceName
   environmentId
   deletedAt
+  domains {
+    customDomains {
+      domain
+    }
+  }
   latestDeployment {
     ...DeploymentFields
   }

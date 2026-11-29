@@ -11,6 +11,7 @@ import { FreshnessNote, StateChip } from '@/shared/components/StateChip/StateChi
 import { Button } from '@/shared/ui/Button/Button'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
 import { Field, Input, Select } from '@/shared/ui/Field/Field'
+import { ProjectDomains } from '@/shared/ui/ProjectDomains/ProjectDomains'
 import { Table } from '@/shared/ui/Table/Table'
 import { Tabs } from '@/shared/ui/Tabs/Tabs'
 import { errorMessage } from '@/shared/i18n/errors'
@@ -249,6 +250,7 @@ export function ProjectDetail() {
             <Link to="/projects">{t('detail.crumb')}</Link> /
           </p>
           <h1>{name}</h1>
+          <ProjectDomains domains={dashboard.data?.projects.find((c) => c.project.id === id)?.custom_domains} />
           <p className="muted">
             <span className="mono">{p.railway_project_id}</span> · {SYNC_LABEL[p.sync_status]} {relativeTime(p.last_synced_at)}
           </p>

@@ -9,6 +9,7 @@ import { Modal } from '@/shared/components/Modal/Modal'
 import { Button } from '@/shared/ui/Button/Button'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
 import { Field, Input } from '@/shared/ui/Field/Field'
+import { ProjectDomains } from '@/shared/ui/ProjectDomains/ProjectDomains'
 import { Table } from '@/shared/ui/Table/Table'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { SYNC_LABEL, relativeTime } from '@/shared/lib/format'
@@ -137,6 +138,8 @@ export function Projects() {
   const { t } = useTranslation('projects')
   const canManage = useSession().can('admin')
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
+  const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard })
+  const domains = new Map(dashboard.data?.projects.map((c) => [c.project.id, c.custom_domains]))
   const [mode, setMode] = useState<'discover' | 'manual' | null>(null)
   const [filter, setFilter] = useState('')
   const all = projects.data?.projects ?? []
@@ -210,6 +213,7 @@ export function Projects() {
                   <tr key={p.id}>
                     <td>
                       <Link to={`/projects/${p.id}`}>{p.display_name ?? p.name}</Link>
+                      <ProjectDomains domains={domains.get(p.id)} />
                       {p.description && <div className="subtle">{p.description}</div>}
                     </td>
                     <td className="mono">{p.railway_project_id}</td>

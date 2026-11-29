@@ -12,6 +12,7 @@ import { Button } from '@/shared/ui/Button/Button'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
 import { Input, Select } from '@/shared/ui/Field/Field'
 import { StatusBadge } from '@/shared/ui/StatusBadge/StatusBadge'
+import { ProjectDomains } from '@/shared/ui/ProjectDomains/ProjectDomains'
 import { Table } from '@/shared/ui/Table/Table'
 import { i18n } from '@/shared/i18n'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
@@ -494,7 +495,7 @@ export function Dashboard() {
         </div>
       )}
 
-      {visible.map(({ project, environments, next_action }) => (
+      {visible.map(({ project, environments, custom_domains, next_action }) => (
         <section key={project.id} className="card project-card" aria-label={project.display_name ?? project.name}>
           <div className="card-head">
             {canOperate && (
@@ -505,9 +506,12 @@ export function Dashboard() {
                 onChange={() => toggle(project.id)}
               />
             )}
-            <h3>
-              <Link to={`/projects/${project.id}`}>{project.display_name ?? project.name}</Link>
-            </h3>
+            <div>
+              <h3>
+                <Link to={`/projects/${project.id}`}>{project.display_name ?? project.name}</Link>
+              </h3>
+              <ProjectDomains domains={custom_domains} />
+            </div>
             {project.sync_status === 'not_found' && <span className="result result-failed">{t('card.notFound')}</span>}
             {next_action && (
               <span className="next-action" data-testid="next-action">

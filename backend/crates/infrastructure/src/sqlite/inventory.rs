@@ -55,6 +55,8 @@ fn view_from_row(row: &SqliteRow) -> RepoResult<InstanceView> {
             not_found: row.flag("not_found")?,
             latest_deployment_id: row.opt_parse("latest_deployment_id")?,
             latest_deployment_status: row.opt_parse("latest_deployment_status")?,
+            custom_domains: serde_json::from_str(&row.text("custom_domains")?)
+                .map_err(|e| RepoError::Database(e.to_string()))?,
             last_observed_at: row.opt_time("last_observed_at")?,
             last_sync_error: row.opt_text("last_sync_error")?,
         },
@@ -321,13 +323,15 @@ impl InventoryRepository for SqliteInventory {
         sqlx::query(
             "UPDATE service_instances
                 SET observed_state = ?, not_found = ?, latest_deployment_id = ?,
-                    latest_deployment_status = ?, last_observed_at = ?, last_sync_error = NULL
+                    latest_deployment_status = ?, custom_domains = ?, last_observed_at = ?,
+                    last_sync_error = NULL
               WHERE id = ?",
         )
         .bind(o.state.as_str())
         .bind(o.not_found)
         .bind(o.latest_deployment_id.as_ref().map(|d| d.to_string()))
         .bind(o.latest_deployment_status.map(|s| s.as_str()))
+        .bind(serde_json::to_string(&o.custom_domains).unwrap_or_else(|_| "[]".into()))
         .bind(ts(o.observed_at))
         .bind(id.to_string())
         .execute(&self.pool)

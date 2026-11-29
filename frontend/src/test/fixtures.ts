@@ -48,6 +48,7 @@ export function dashboard(cards: InstanceCard[], overrides: Partial<Dashboard> =
             instances: cards,
           },
         ],
+        custom_domains: [],
         next_action: null,
       },
     ],

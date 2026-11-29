@@ -53,6 +53,8 @@ pub struct EnvironmentGroup {
 pub struct ProjectCard {
     pub project: Project,
     pub environments: Vec<EnvironmentGroup>,
+    /// Domínios personalizados dos serviços do projeto (sem repetição).
+    pub custom_domains: Vec<String>,
     /// Próxima ação de agenda ativa do projeto.
     pub next_action: Option<NextAction>,
 }
@@ -172,6 +174,7 @@ impl DashboardService {
             .map(|p| ProjectCard {
                 project: p.clone(),
                 environments: vec![],
+                custom_domains: vec![],
                 next_action: next_actions.remove(&p.id),
             })
             .collect();
@@ -190,6 +193,11 @@ impl DashboardService {
             let Some(card) = cards.iter_mut().find(|c| c.project.id == v.project.id) else {
                 continue;
             };
+            for domain in &v.instance.custom_domains {
+                if !card.custom_domains.contains(domain) {
+                    card.custom_domains.push(domain.clone());
+                }
+            }
             let group = match card
                 .environments
                 .iter_mut()

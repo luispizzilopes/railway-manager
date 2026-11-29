@@ -97,6 +97,7 @@ export interface ServiceInstance {
   not_found: boolean
   latest_deployment_id: Uuid | null
   latest_deployment_status: DeploymentStatus | null
+  custom_domains: string[]
   last_observed_at: Iso | null
   last_sync_error: string | null
 }
@@ -246,6 +247,7 @@ export interface Dashboard {
   projects: {
     project: Project
     environments: { environment: Environment; instances: InstanceCard[] }[]
+    custom_domains: string[]
     next_action: NextAction | null
   }[]
   recent_operations: OperationSummary[]

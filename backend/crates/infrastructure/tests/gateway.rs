@@ -165,6 +165,7 @@ async fn instancias_do_ambiente_mapeiam_estado() {
         json!({ "node": {
             "serviceId": uuid(service), "serviceName": format!("s{service}"),
             "environmentId": uuid(10), "deletedAt": null,
+            "domains": { "customDomains": [{ "domain": "api.exemplo.com" }] },
             "latestDeployment": latest, "activeDeployments": active
         }})
     };
@@ -208,6 +209,7 @@ async fn instancias_do_ambiente_mapeiam_estado() {
         DeploymentStatus::Success
     );
     assert_eq!(instances[1].service_name, "s21");
+    assert_eq!(instances[0].custom_domains, ["api.exemplo.com"]);
 }
 
 #[tokio::test]
@@ -332,6 +334,7 @@ async fn instance_with_failure_on_top(server: &MockServer, history: Value) -> Ob
             "serviceInstances": {
                 "edges": [{ "node": {
                     "serviceId": uuid(20), "serviceName": "web", "environmentId": uuid(10), "deletedAt": null,
+                    "domains": { "customDomains": [] },
                     "latestDeployment": { "id": uuid(90), "status": "FAILED", "canRedeploy": true, "deploymentStopped": true },
                     "activeDeployments": []
                 }}],

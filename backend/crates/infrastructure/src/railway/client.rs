@@ -226,6 +226,12 @@ macro_rules! instance_mapper {
                 service_id: parse_id(&i.service_id, RailwayServiceId::parse)?,
                 service_name: i.service_name,
                 environment_id: parse_id(&i.environment_id, RailwayEnvironmentId::parse)?,
+                custom_domains: i
+                    .domains
+                    .custom_domains
+                    .into_iter()
+                    .map(|d| d.domain)
+                    .collect(),
                 snapshot: InstanceSnapshot {
                     deleted: i.deleted_at.is_some(),
                     latest: i.latest_deployment.map($deployment).transpose()?,

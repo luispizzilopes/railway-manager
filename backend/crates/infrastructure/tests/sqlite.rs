@@ -354,6 +354,7 @@ async fn observacao_e_erro_de_sincronizacao() {
             not_found: false,
             latest_deployment_id: Some(rid(100)),
             latest_deployment_status: Some(domain::deployment::DeploymentStatus::Success),
+            custom_domains: vec![],
             observed_at: at,
         },
     )

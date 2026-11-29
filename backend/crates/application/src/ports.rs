@@ -127,6 +127,7 @@ pub struct InstanceObservation {
     pub not_found: bool,
     pub latest_deployment_id: Option<RailwayDeploymentId>,
     pub latest_deployment_status: Option<DeploymentStatus>,
+    pub custom_domains: Vec<String>,
     pub observed_at: DateTime<Utc>,
 }
 

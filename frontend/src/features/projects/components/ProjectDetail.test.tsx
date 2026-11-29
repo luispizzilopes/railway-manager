@@ -28,6 +28,7 @@ const VIEW: InstanceView = {
     not_found: false,
     latest_deployment_id: null,
     latest_deployment_status: 'SUCCESS',
+    custom_domains: [],
     last_observed_at: new Date().toISOString(),
     last_sync_error: null,
   },

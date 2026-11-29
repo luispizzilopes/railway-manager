@@ -772,5 +772,6 @@ fn read_instance(
         service_name: inst.service_name.clone(),
         environment_id: env.clone(),
         snapshot: inst.snapshot.clone(),
+        custom_domains: vec![],
     }
 }

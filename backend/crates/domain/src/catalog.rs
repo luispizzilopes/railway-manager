@@ -173,6 +173,8 @@ pub struct ServiceInstance {
     pub not_found: bool,
     pub latest_deployment_id: Option<RailwayDeploymentId>,
     pub latest_deployment_status: Option<DeploymentStatus>,
+    /// Domínios personalizados da última leitura.
+    pub custom_domains: Vec<String>,
     /// Última leitura bem-sucedida.
     pub last_observed_at: Option<DateTime<Utc>>,
     /// Erro da última tentativa; presente ⇒ frescor `unavailable`.
@@ -192,6 +194,7 @@ impl ServiceInstance {
             not_found: false,
             latest_deployment_id: None,
             latest_deployment_status: None,
+            custom_domains: vec![],
             last_observed_at: None,
             last_sync_error: None,
         })
