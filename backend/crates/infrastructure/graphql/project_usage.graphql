@@ -1,0 +1,14 @@
+# Uso do ciclo de cobrança atual (sem `startDate`) por serviço. Somente leitura.
+query ProjectUsage($projectId: String!) {
+  usage(
+    projectId: $projectId
+    groupBy: [SERVICE_ID]
+    measurements: [CPU_USAGE, MEMORY_USAGE_GB, NETWORK_TX_GB, DISK_USAGE_GB, BACKUP_USAGE_GB]
+  ) {
+    measurement
+    value
+    tags {
+      serviceId
+    }
+  }
+}

@@ -52,6 +52,11 @@ const PAIRS: [string, string, number][] = [
   ['--idle', '--surface', 4.5],
   ['--text', '--sidebar', 4.5],
   ['--text-2', '--sidebar', 4.5],
+  // Cores de categoria dos gráficos de custo: 3:1 para elementos gráficos.
+  ['--res-cpu', '--surface', 3],
+  ['--res-memory', '--surface', 3],
+  ['--res-network', '--surface', 3],
+  ['--res-volume', '--surface', 3],
 ]
 
 describe('contraste dos tokens', () => {

@@ -5,6 +5,7 @@
 
 pub mod access;
 pub mod catalog;
+pub mod costs;
 pub mod ids;
 pub mod logs;
 pub mod operations;

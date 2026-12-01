@@ -8,6 +8,7 @@ mod routes;
 use std::path::Path;
 use std::sync::Arc;
 
+use application::costs::CostsService;
 use application::credentials::CredentialService;
 use application::dashboard::DashboardService;
 use application::history::HistoryService;
@@ -36,6 +37,7 @@ pub struct AppState {
     pub power: Arc<PowerService>,
     pub history: Arc<HistoryService>,
     pub dashboard: Arc<DashboardService>,
+    pub costs: Arc<CostsService>,
     pub schedules: Arc<ScheduleService>,
     pub scheduled_actions: Arc<ScheduledActionService>,
     pub logs: Arc<LogsService>,
@@ -101,6 +103,8 @@ fn api(state: AppState) -> Router<AppState> {
         )
         .route("/dashboard", get(dashboard))
         .route("/dashboard/refresh", post(refresh))
+        .route("/costs", get(costs))
+        .route("/costs/refresh", post(refresh_costs))
         .route("/users", get(list_users).post(create_user))
         .route("/users/{id}", patch(update_user).delete(delete_user))
         .route("/users/{id}/password", post(set_user_password))

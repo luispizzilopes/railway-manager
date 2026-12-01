@@ -73,6 +73,12 @@
   --focus: oklch(0.55 0.17 255);
 
   --shadow-pop: 0 8px 24px -6px rgb(20 30 50 / 0.18), 0 0 0 1px var(--border);
+
+  /* Categorias de custo (gráficos): matizes distintos, sem reaproveitar cores de estado. */
+  --res-cpu: oklch(0.55 0.15 255);
+  --res-memory: oklch(0.56 0.15 310);
+  --res-network: oklch(0.6 0.11 195);
+  --res-volume: oklch(0.66 0.13 70);
 }
 
 /* ---------- tema escuro ---------- */
@@ -114,4 +120,9 @@
   --focus: oklch(0.75 0.13 250);
 
   --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 0 0 1px var(--border);
+
+  --res-cpu: oklch(0.72 0.12 255);
+  --res-memory: oklch(0.72 0.13 310);
+  --res-network: oklch(0.76 0.1 195);
+  --res-volume: oklch(0.8 0.12 75);
 }

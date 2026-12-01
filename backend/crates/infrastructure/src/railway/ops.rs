@@ -146,3 +146,30 @@ pub struct DeploymentLogs;
     variables_derives = "Debug, Clone"
 )]
 pub struct BuildLogs;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/project_usage.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct ProjectUsage;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/estimated_usage.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct EstimatedUsage;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/billing_period.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct BillingPeriod;

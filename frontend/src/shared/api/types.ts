@@ -472,3 +472,53 @@ export interface ManagedUser {
   created_at: string
   updated_at: string
 }
+
+// ---------- custos ----------
+
+/** Valores em USD por recurso; `volume` soma disco e backup. */
+export interface ResourceBreakdown {
+  cpu: number
+  memory: number
+  network: number
+  volume: number
+}
+
+export interface CostError {
+  code: string
+  message: string
+}
+
+export interface ServiceCost {
+  /** `null` para uso que o Railway não atribui a um serviço. */
+  railway_service_id: string | null
+  service_id: Uuid | null
+  name: string | null
+  managed: boolean
+  current: number
+  by_resource: ResourceBreakdown
+}
+
+export interface ProjectCost {
+  project_id: Uuid
+  railway_project_id: string
+  name: string
+  status: 'ok' | 'unavailable'
+  error: CostError | null
+  current: number
+  estimated: number
+  by_resource: ResourceBreakdown
+  services: ServiceCost[]
+}
+
+export interface CostReport {
+  read_at: string
+  /** Leitura anterior devolvida porque a atualização falhou. */
+  stale: boolean
+  /** Algum projeto não pôde ser lido; os totais cobrem só os demais. */
+  incomplete: boolean
+  error: CostError | null
+  period: { start: string; end: string } | null
+  currency: 'USD'
+  totals: { current: number; estimated: number; by_resource: ResourceBreakdown }
+  projects: ProjectCost[]
+}

@@ -1,6 +1,7 @@
 //! Handlers HTTP, um módulo por assunto. Validam a entrada, chamam os casos de uso e
 //! devolvem DTOs sem segredos.
 
+mod costs;
 mod credentials;
 mod dashboard;
 mod history;
@@ -14,6 +15,7 @@ mod session;
 mod users;
 mod util;
 
+pub use costs::*;
 pub use credentials::*;
 pub use dashboard::*;
 pub use history::*;

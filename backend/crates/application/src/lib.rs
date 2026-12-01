@@ -14,6 +14,6 @@ pub mod scheduling;
 pub mod testkit;
 
 pub use access::{credentials, users};
-pub use catalog::{dashboard, inventory, logs, projects};
+pub use catalog::{costs, dashboard, inventory, logs, projects};
 pub use operations::{history, power};
 pub use scheduling::{scheduled_actions, schedules};

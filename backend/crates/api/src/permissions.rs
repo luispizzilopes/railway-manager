@@ -47,6 +47,8 @@ pub const ROUTES: &[(&str, &str, Role)] = &[
     ("POST", "/scheduled-actions/{id}/cancel", Operator),
     ("GET", "/dashboard", Viewer),
     ("POST", "/dashboard/refresh", Operator),
+    ("GET", "/costs", Viewer),
+    ("POST", "/costs/refresh", Operator),
     ("GET", "/users", Master),
     ("POST", "/users", Master),
     ("PATCH", "/users/{id}", Master),

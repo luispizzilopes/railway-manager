@@ -1,0 +1,89 @@
+/* Custos: cores por recurso na barra e na legenda, tabela de projetos expansível. */
+
+.res-cpu {
+  background: var(--res-cpu);
+}
+
+.res-memory {
+  background: var(--res-memory);
+}
+
+.res-network {
+  background: var(--res-network);
+}
+
+.res-volume {
+  background: var(--res-volume);
+}
+
+.table-costs .num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cost-project {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cost-amount {
+  font-weight: 500;
+}
+
+.cost-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.cost-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.cost-toggle .icon {
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.cost-toggle-open .icon {
+  transform: rotate(90deg);
+}
+
+.cost-service-row td {
+  background: var(--surface-sunken);
+  font-size: var(--text-md);
+}
+
+.cost-service-row td:first-child {
+  padding-left: calc(var(--space-4) + 30px);
+}
+
+.cost-row-unavailable td {
+  color: var(--text-2);
+}
+
+.cost-note {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cost-toggle .icon {
+    transition: none;
+  }
+}
+
+/* No celular, as colunas por recurso dão lugar ao resumo do topo. */
+@media (max-width: 720px) {
+  .table-costs .cost-resource {
+    display: none;
+  }
+}

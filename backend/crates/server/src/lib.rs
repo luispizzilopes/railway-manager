@@ -5,6 +5,7 @@ pub mod config;
 use std::sync::Arc;
 
 use api::{AdminPassword, AppState, Argon2Hasher, AuthConfig, LoginLimiter};
+use application::costs::{CostsConfig, CostsService};
 use application::credentials::CredentialService;
 use application::dashboard::DashboardService;
 use application::history::HistoryService;
@@ -129,6 +130,18 @@ pub fn build_state(
         },
     ));
     let history = Arc::new(HistoryService::new(operations_repo.clone()));
+    let costs = Arc::new(CostsService::new(
+        projects_repo.clone(),
+        inventory_repo.clone(),
+        credentials.clone(),
+        railway.clone(),
+        clock.clone(),
+        CostsConfig {
+            prices: config.costs.prices,
+            cache_ttl: config.costs.cache_ttl,
+            ..CostsConfig::default()
+        },
+    ));
     let dashboard = Arc::new(DashboardService::new(
         projects_repo,
         inventory_repo,
@@ -160,6 +173,7 @@ pub fn build_state(
         power,
         history,
         dashboard,
+        costs,
         schedules,
         scheduled_actions,
         logs,

@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use domain::costs::{UsageAmount, UsageMeasure};
 use domain::deployment::{Deployment, DeploymentStatus};
 use domain::ids::{
     RailwayDeploymentId, RailwayEnvironmentId, RailwayProjectId, RailwayServiceId,
@@ -64,6 +65,11 @@ struct State {
     build_logs: HashMap<RailwayDeploymentId, Vec<LogLine>>,
     /// Histórico de deployments por instância; sem entrada, usa o snapshot atual.
     histories: HashMap<(RailwayEnvironmentId, RailwayServiceId), Vec<DeploymentRecord>>,
+    usage: HashMap<RailwayProjectId, Vec<ServiceUsage>>,
+    estimated: HashMap<RailwayProjectId, Vec<ServiceUsage>>,
+    billing_periods: HashMap<RailwayWorkspaceId, BillingPeriod>,
+    /// Falha persistente nas consultas de uso de um projeto.
+    fail_usage: HashMap<RailwayProjectId, RailwayError>,
 }
 
 pub struct FakeRailway {
@@ -166,6 +172,51 @@ impl FakeRailway {
             environments: vec![],
             services: vec![],
         });
+        self
+    }
+
+    /// Uso do ciclo atual do projeto `project`, atribuído ao serviço `service`.
+    pub fn with_usage(
+        &self,
+        project: u32,
+        service: Option<u32>,
+        measure: UsageMeasure,
+        value: f64,
+    ) -> &Self {
+        self.lock()
+            .usage
+            .entry(rid(project))
+            .or_default()
+            .push(UsageAmount {
+                measure,
+                value,
+                service: service.map(rid),
+            });
+        self
+    }
+
+    /// Uso projetado ao fim do ciclo para o projeto `project`.
+    pub fn with_estimate(&self, project: u32, measure: UsageMeasure, value: f64) -> &Self {
+        self.lock()
+            .estimated
+            .entry(rid(project))
+            .or_default()
+            .push(UsageAmount {
+                measure,
+                value,
+                service: None,
+            });
+        self
+    }
+
+    pub fn with_billing_period(&self, workspace: u32, period: BillingPeriod) -> &Self {
+        self.lock().billing_periods.insert(rid(workspace), period);
+        self
+    }
+
+    /// Faz as consultas de uso do projeto `project` falharem com `err`.
+    pub fn fail_usage(&self, project: u32, err: RailwayError) -> &Self {
+        self.lock().fail_usage.insert(rid(project), err);
         self
     }
 
@@ -725,6 +776,45 @@ impl RailwayGateway for FakeRailway {
         self.enter(format!("build_logs({id})"), token)?;
         let lines = self.lock().build_logs.get(id).cloned().unwrap_or_default();
         Ok(window(lines, query))
+    }
+
+    async fn project_usage(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+    ) -> RailwayResult<Vec<ServiceUsage>> {
+        self.enter(format!("project_usage({project})"), token)?;
+        let s = self.lock();
+        if let Some(err) = s.fail_usage.get(project) {
+            return Err(err.clone());
+        }
+        Ok(s.usage.get(project).cloned().unwrap_or_default())
+    }
+
+    async fn project_estimated_usage(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+    ) -> RailwayResult<Vec<ServiceUsage>> {
+        self.enter(format!("project_estimated_usage({project})"), token)?;
+        let s = self.lock();
+        if let Some(err) = s.fail_usage.get(project) {
+            return Err(err.clone());
+        }
+        Ok(s.estimated.get(project).cloned().unwrap_or_default())
+    }
+
+    async fn billing_period(
+        &self,
+        token: &RailwayToken,
+        workspace: &RailwayWorkspaceId,
+    ) -> RailwayResult<BillingPeriod> {
+        self.enter(format!("billing_period({workspace})"), token)?;
+        self.lock()
+            .billing_periods
+            .get(workspace)
+            .copied()
+            .ok_or(RailwayError::Unauthorized)
     }
 
     fn rate_limit_status(&self) -> RateLimitStatus {

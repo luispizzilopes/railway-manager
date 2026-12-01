@@ -1,0 +1,44 @@
+{
+  "title": "Costs",
+  "loading": "Loading costs…",
+  "period": "Cycle from {{start}} to {{end}}",
+  "periodUnknown": "Current billing cycle",
+  "readAt": "read {{when}}",
+  "refresh": "Refresh",
+  "refreshed": "Costs refreshed",
+  "configure": "Configure token",
+  "stale": "Could not refresh costs: {{error}} Showing the reading from {{when}}.",
+  "incomplete": "Some projects could not be read; totals only include the others.",
+  "note": "Values are calculated from the usage reported by Railway and the configured unit prices. Credits, discounts, plan and taxes are not included, so the amount may differ from the invoice.",
+  "summary": {
+    "label": "Cost summary",
+    "current": "Accrued this cycle",
+    "estimated": "Estimated at end of cycle",
+    "projects": "Projects",
+    "byResource": "Accrued cost by resource",
+    "none": "No usage recorded this cycle"
+  },
+  "resource": {
+    "cpu": "CPU",
+    "memory": "Memory",
+    "network": "Network (egress)",
+    "volume": "Volume"
+  },
+  "table": {
+    "label": "Costs by project",
+    "project": "Project",
+    "current": "Accrued",
+    "estimated": "Estimate",
+    "expand": "Show services of {{name}}",
+    "collapse": "Hide services of {{name}}",
+    "unavailable": "Unavailable",
+    "noServices": "No usage recorded this cycle.",
+    "unmanaged": "Unmanaged",
+    "unassigned": "No service"
+  },
+  "empty": {
+    "title": "No managed projects",
+    "body": "Register or import projects to track their costs.",
+    "action": "Go to projects"
+  }
+}

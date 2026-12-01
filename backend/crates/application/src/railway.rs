@@ -5,6 +5,7 @@ use std::fmt;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use domain::costs::UsageAmount;
 use domain::deployment::Deployment;
 use domain::ids::{
     RailwayDeploymentId, RailwayEnvironmentId, RailwayProjectId, RailwayServiceId,
@@ -115,6 +116,16 @@ pub struct RailwayServiceInstance {
     pub custom_domains: Vec<String>,
 }
 
+/// Quantidade de uso de um projeto, por serviço quando o Railway informa.
+pub type ServiceUsage = UsageAmount<RailwayServiceId>;
+
+/// Ciclo de cobrança atual do workspace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct BillingPeriod {
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+}
+
 /// Estado da cota exposto ao dashboard.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct RateLimitStatus {
@@ -220,6 +231,27 @@ pub trait RailwayGateway: Send + Sync {
         id: &RailwayDeploymentId,
         query: &LogQuery,
     ) -> RailwayResult<Vec<LogLine>>;
+
+    /// Uso do ciclo de cobrança atual do projeto, por serviço. Somente leitura.
+    async fn project_usage(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+    ) -> RailwayResult<Vec<ServiceUsage>>;
+
+    /// Uso projetado para o fim do ciclo atual (sem divisão por serviço). Somente leitura.
+    async fn project_estimated_usage(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+    ) -> RailwayResult<Vec<ServiceUsage>>;
+
+    /// Início e fim do ciclo de cobrança do workspace. Somente leitura.
+    async fn billing_period(
+        &self,
+        token: &RailwayToken,
+        workspace: &RailwayWorkspaceId,
+    ) -> RailwayResult<BillingPeriod>;
 
     fn rate_limit_status(&self) -> RateLimitStatus;
 }

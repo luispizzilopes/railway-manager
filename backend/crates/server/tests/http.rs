@@ -1737,3 +1737,112 @@ async fn historico_registra_quem_executou_e_preserva_apos_remocao() {
     let history = app.get("/api/history").await;
     assert_eq!(history.json["items"][0]["requested_by"], "maria");
 }
+
+// ---------- custos ----------
+
+fn usage_calls(app: &App) -> usize {
+    app.railway
+        .calls()
+        .iter()
+        .filter(|c| c.starts_with("project_usage"))
+        .count()
+}
+
+#[tokio::test]
+async fn custos_via_http_para_viewer_com_cache() {
+    use domain::costs::UsageMeasure;
+    let app = app().await;
+    app.with_credential().await;
+    app.seed().await;
+    // 43.200 vCPU-minutos = US$ 20 no preço padrão.
+    app.railway
+        .with_usage(1, Some(20), UsageMeasure::Cpu, 43_200.0)
+        .with_estimate(1, UsageMeasure::Cpu, 86_400.0);
+
+    app.user_session("vera", "viewer").await;
+    let reply = app.get("/api/costs").await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    let body = &reply.json;
+    assert_eq!(body["currency"], "USD");
+    assert_eq!(body["stale"], false);
+    let current = body["totals"]["current"].as_f64().unwrap();
+    assert!((current - 20.0).abs() < 1e-6, "{current}");
+    let estimated = body["totals"]["estimated"].as_f64().unwrap();
+    assert!((estimated - 40.0).abs() < 1e-6, "{estimated}");
+    let project = &body["projects"][0];
+    assert_eq!(project["name"], "loja");
+    assert_eq!(project["status"], "ok");
+    assert_eq!(project["services"][0]["name"], "api");
+    assert_eq!(project["services"][0]["managed"], true);
+
+    // Segunda leitura vem do cache.
+    assert_eq!(usage_calls(&app), 1);
+    assert_eq!(app.get("/api/costs").await.status, StatusCode::OK);
+    assert_eq!(usage_calls(&app), 1);
+
+    // Viewer não força a releitura e nada é consultado.
+    let denied = app.post("/api/costs/refresh", json!({})).await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    assert_eq!(usage_calls(&app), 1);
+
+    app.user_session("otto", "operator").await;
+    let refreshed = app.post("/api/costs/refresh", json!({})).await;
+    assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.text);
+    assert_eq!(usage_calls(&app), 2);
+    app.assert_token_never_leaked();
+}
+
+#[tokio::test]
+async fn custos_sem_credencial_respondem_409() {
+    let app = app().await;
+    app.login().await;
+    let reply = app.get("/api/costs").await;
+    assert_eq!(reply.status, StatusCode::CONFLICT);
+    assert_eq!(reply.json["code"], "integration_not_configured");
+}
+
+#[tokio::test]
+async fn custos_com_railway_indisponivel() {
+    let app = app().await;
+    app.with_credential().await;
+    app.seed().await;
+    app.railway.set_unavailable(true);
+    let reply = app.get("/api/costs").await;
+    assert_eq!(
+        reply.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        reply.text
+    );
+    assert_eq!(reply.json["code"], "railway_unavailable");
+
+    // Com leitura anterior, a atualização que falha devolve os dados antigos marcados.
+    app.railway.set_unavailable(false);
+    assert_eq!(app.get("/api/costs").await.status, StatusCode::OK);
+    app.railway.set_unavailable(true);
+    let reply = app.post("/api/costs/refresh", json!({})).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(reply.json["stale"], true);
+    assert_eq!(reply.json["error"]["code"], "railway_unavailable");
+}
+
+#[tokio::test]
+async fn custos_com_rate_limit_respondem_429() {
+    let app = app().await;
+    app.with_credential().await;
+    app.seed().await;
+    app.railway.fail_usage(
+        1,
+        RailwayError::RateLimited {
+            retry_after_secs: 12,
+        },
+    );
+    let reply = app.get("/api/costs").await;
+    assert_eq!(
+        reply.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "{}",
+        reply.text
+    );
+    assert_eq!(reply.json["details"]["retry_after_secs"], json!(12));
+}

@@ -2,11 +2,12 @@
 //! gerados por `graphql_client` para o domínio.
 
 use application::railway::{
-    AccountInfo, RailwayEnvironment, RailwayError, RailwayGateway, RailwayProject,
+    AccountInfo, BillingPeriod, RailwayEnvironment, RailwayError, RailwayGateway, RailwayProject,
     RailwayProjectDetail, RailwayResult, RailwayService, RailwayServiceInstance, RailwayToken,
-    RateLimitStatus, WorkspaceInfo,
+    RateLimitStatus, ServiceUsage, WorkspaceInfo,
 };
 use async_trait::async_trait;
+use domain::costs::{UsageAmount, UsageMeasure};
 use domain::deployment::{Deployment, DeploymentStatus};
 use domain::ids::{
     RailwayDeploymentId, RailwayEnvironmentId, RailwayProjectId, RailwayServiceId,
@@ -181,6 +182,36 @@ where
     Err(RailwayError::Unknown(
         "paginação excedeu o limite de páginas".into(),
     ))
+}
+
+/// Gera a conversão do enum `MetricMeasurement` de um módulo gerado. Medidas que não
+/// pedimos (ou que o Railway venha a acrescentar) viram `None` e são ignoradas.
+macro_rules! measure_mapper {
+    ($fn:ident, $module:ident) => {
+        fn $fn(m: &ops::$module::MetricMeasurement) -> Option<UsageMeasure> {
+            use ops::$module::MetricMeasurement as M;
+            match m {
+                M::CPU_USAGE => Some(UsageMeasure::Cpu),
+                M::MEMORY_USAGE_GB => Some(UsageMeasure::Memory),
+                M::NETWORK_TX_GB => Some(UsageMeasure::NetworkEgress),
+                M::DISK_USAGE_GB => Some(UsageMeasure::Disk),
+                M::BACKUP_USAGE_GB => Some(UsageMeasure::Backup),
+                other => {
+                    tracing::warn!(measurement = ?other, "medida de uso inesperada do Railway");
+                    None
+                }
+            }
+        }
+    };
+}
+
+measure_mapper!(measure_from_usage, project_usage);
+measure_mapper!(measure_from_estimate, estimated_usage);
+
+fn parse_instant(value: &str) -> RailwayResult<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::parse_from_rfc3339(value)
+        .map(|d| d.to_utc())
+        .map_err(|_| RailwayError::Unknown(format!("data inesperada do Railway: {value}")))
 }
 
 /// Gera o mapeamento do fragmento `DeploymentFields` de um módulo gerado.
@@ -662,6 +693,81 @@ impl RailwayGateway for RailwayClient {
                 .into_iter()
                 .map(|l| (l.timestamp, l.severity, l.message)),
         ))
+    }
+
+    async fn project_usage(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+    ) -> RailwayResult<Vec<ServiceUsage>> {
+        let vars = ops::project_usage::Variables {
+            project_id: project.to_string(),
+        };
+        let data = self
+            .transport
+            .execute::<ops::ProjectUsage>(token, vars)
+            .await?;
+        data.usage
+            .into_iter()
+            .filter_map(|u| {
+                let measure = measure_from_usage(&u.measurement)?;
+                let service = u
+                    .tags
+                    .service_id
+                    .as_deref()
+                    .map(|id| parse_id(id, RailwayServiceId::parse))
+                    .transpose();
+                Some(service.map(|service| UsageAmount {
+                    measure,
+                    value: u.value,
+                    service,
+                }))
+            })
+            .collect()
+    }
+
+    async fn project_estimated_usage(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+    ) -> RailwayResult<Vec<ServiceUsage>> {
+        let vars = ops::estimated_usage::Variables {
+            project_id: project.to_string(),
+        };
+        let data = self
+            .transport
+            .execute::<ops::EstimatedUsage>(token, vars)
+            .await?;
+        Ok(data
+            .estimated_usage
+            .into_iter()
+            .filter_map(|e| {
+                Some(UsageAmount {
+                    measure: measure_from_estimate(&e.measurement)?,
+                    value: e.estimated_value,
+                    service: None,
+                })
+            })
+            .collect())
+    }
+
+    async fn billing_period(
+        &self,
+        token: &RailwayToken,
+        workspace: &RailwayWorkspaceId,
+    ) -> RailwayResult<BillingPeriod> {
+        let vars = ops::billing_period::Variables {
+            workspace_id: workspace.to_string(),
+        };
+        let data = self
+            .transport
+            .execute::<ops::BillingPeriod>(token, vars)
+            .await?;
+        let period = data.workspace.customer.billing_period;
+        Ok(BillingPeriod {
+            start: parse_instant(&period.start)?,
+            end: parse_instant(&period.end)?,
+        })
     }
 
     fn rate_limit_status(&self) -> RateLimitStatus {

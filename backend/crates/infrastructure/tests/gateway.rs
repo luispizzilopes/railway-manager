@@ -505,3 +505,99 @@ async fn deploys_recentes_trazem_data_e_ordem_da_api() {
     assert_eq!(recent[0].deployment.id.as_str(), uuid(2));
     assert!(recent[0].created_at > recent[1].created_at);
 }
+
+fn project_id(n: u32) -> RailwayProjectId {
+    uuid(n).parse().unwrap()
+}
+
+#[tokio::test]
+async fn uso_do_projeto_por_servico_ignora_medidas_desconhecidas() {
+    use domain::costs::UsageMeasure;
+    let server = MockServer::start().await;
+    on(
+        &server,
+        "ProjectUsage",
+        Some(json!({ "variables": { "projectId": uuid(1) } })),
+        json!({ "data": { "usage": [
+            { "measurement": "CPU_USAGE", "value": 120.5, "tags": { "serviceId": uuid(20) } },
+            { "measurement": "MEMORY_USAGE_GB", "value": 30.0, "tags": { "serviceId": uuid(20) } },
+            { "measurement": "NETWORK_TX_GB", "value": 1.25, "tags": { "serviceId": null } },
+            { "measurement": "CPU_LIMIT", "value": 999.0, "tags": { "serviceId": uuid(20) } }
+        ]}}),
+    )
+    .await;
+
+    let usage = client(&server)
+        .project_usage(&token(), &project_id(1))
+        .await
+        .unwrap();
+    assert_eq!(usage.len(), 3);
+    assert_eq!(usage[0].measure, UsageMeasure::Cpu);
+    assert_eq!(usage[0].value, 120.5);
+    assert_eq!(usage[0].service.as_ref().unwrap().as_str(), uuid(20));
+    assert_eq!(usage[2].measure, UsageMeasure::NetworkEgress);
+    assert!(usage[2].service.is_none());
+}
+
+#[tokio::test]
+async fn estimativa_do_projeto() {
+    use domain::costs::UsageMeasure;
+    let server = MockServer::start().await;
+    on(
+        &server,
+        "EstimatedUsage",
+        Some(json!({ "variables": { "projectId": uuid(1) } })),
+        json!({ "data": { "estimatedUsage": [
+            { "measurement": "DISK_USAGE_GB", "estimatedValue": 4000.0, "projectId": uuid(1) },
+            { "measurement": "BACKUP_USAGE_GB", "estimatedValue": 10.0, "projectId": uuid(1) }
+        ]}}),
+    )
+    .await;
+
+    let estimate = client(&server)
+        .project_estimated_usage(&token(), &project_id(1))
+        .await
+        .unwrap();
+    let measures: Vec<_> = estimate.iter().map(|e| e.measure).collect();
+    assert_eq!(measures, [UsageMeasure::Disk, UsageMeasure::Backup]);
+    assert_eq!(estimate[0].value, 4000.0);
+}
+
+#[tokio::test]
+async fn erro_de_permissao_no_uso_com_http_200_e_falha_de_autorizacao() {
+    let server = MockServer::start().await;
+    on(
+        &server,
+        "ProjectUsage",
+        None,
+        json!({ "data": null, "errors": [{ "message": "Not Authorized" }] }),
+    )
+    .await;
+
+    let err = client(&server)
+        .project_usage(&token(), &project_id(1))
+        .await
+        .unwrap_err();
+    assert!(err.is_auth(), "{err:?}");
+}
+
+#[tokio::test]
+async fn periodo_de_cobranca_do_workspace() {
+    let server = MockServer::start().await;
+    on(
+        &server,
+        "BillingPeriod",
+        Some(json!({ "variables": { "workspaceId": uuid(900) } })),
+        json!({ "data": { "workspace": { "customer": { "billingPeriod": {
+            "start": "2026-11-01T00:00:00Z", "end": "2026-12-01T00:00:00Z"
+        }}}}}),
+    )
+    .await;
+
+    let period = client(&server)
+        .billing_period(&token(), &uuid(900).parse().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(period.start.to_rfc3339(), "2026-11-01T00:00:00+00:00");
+    assert_eq!(period.end.to_rfc3339(), "2026-12-01T00:00:00+00:00");
+}

@@ -16,3 +16,4 @@
 @import '@/features/projects/styles/services-table.css' layer(pages);
 @import '@/features/console/styles/console.css' layer(pages);
 @import '@/features/logs/styles/logs.css' layer(pages);
+@import '@/features/costs/styles/costs.css' layer(pages);

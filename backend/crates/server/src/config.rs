@@ -9,6 +9,7 @@ use std::time::Duration;
 use argon2::PasswordHash;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use domain::costs::UnitPrices;
 use domain::power::StopMechanism;
 use secrecy::{SecretBox, SecretString};
 
@@ -66,6 +67,14 @@ pub struct OperationsConfig {
 }
 
 #[derive(Debug)]
+pub struct CostsConfig {
+    /// Por quanto tempo a última leitura de custos é reaproveitada.
+    pub cache_ttl: Duration,
+    /// Preços em USD por unidade; padrão: preços públicos do Railway.
+    pub prices: UnitPrices,
+}
+
+#[derive(Debug)]
 pub struct Config {
     /// Nome do usuário master; o dono da `admin_password`.
     pub admin_username: String,
@@ -84,6 +93,7 @@ pub struct Config {
     pub operations: OperationsConfig,
     pub stale_after: Duration,
     pub scheduler: SchedulerConfig,
+    pub costs: CostsConfig,
 }
 
 #[derive(Debug)]
@@ -183,8 +193,26 @@ impl Config {
                 catchup: Duration::from_secs(env.parsed("RM_SCHEDULE_CATCHUP_SECS", "1800")?),
                 tick: env.secs("RM_SCHEDULER_TICK_SECS", 30)?,
             },
+            costs: costs_config(&env)?,
         })
     }
+}
+
+fn costs_config<F: Fn(&str) -> Option<String>>(
+    env: &Env<'_, F>,
+) -> Result<CostsConfig, ConfigError> {
+    let defaults = UnitPrices::default();
+    Ok(CostsConfig {
+        cache_ttl: env.secs("RM_COSTS_CACHE_TTL_SECS", 300)?,
+        prices: UnitPrices {
+            cpu_vcpu_minute: env.price("RM_PRICE_CPU_VCPU_MIN", defaults.cpu_vcpu_minute)?,
+            memory_gb_minute: env.price("RM_PRICE_MEMORY_GB_MIN", defaults.memory_gb_minute)?,
+            network_egress_gb: env
+                .price("RM_PRICE_NETWORK_EGRESS_GB", defaults.network_egress_gb)?,
+            volume_gb_minute: env.price("RM_PRICE_VOLUME_GB_MIN", defaults.volume_gb_minute)?,
+            backup_gb_minute: env.price("RM_PRICE_BACKUP_GB_MIN", defaults.backup_gb_minute)?,
+        },
+    })
 }
 
 fn parse_master_key(raw: String) -> Result<MasterKey, ConfigError> {
@@ -250,6 +278,15 @@ impl<F: Fn(&str) -> Option<String>> Env<'_, F> {
 
     fn secs(&self, key: &'static str, default: u32) -> Result<Duration, ConfigError> {
         self.positive::<u64>(key, default).map(Duration::from_secs)
+    }
+
+    /// Preço unitário em USD: número finito e não negativo.
+    fn price(&self, key: &'static str, default: f64) -> Result<f64, ConfigError> {
+        let value: f64 = self.parsed(key, &default.to_string())?;
+        if !value.is_finite() || value < 0.0 {
+            return Err(invalid(key, "deve ser um número maior ou igual a zero"));
+        }
+        Ok(value)
     }
 }
 
@@ -376,6 +413,27 @@ mod tests {
         assert_eq!(cfg.scheduler.catchup, Duration::from_secs(1800));
         assert_eq!(cfg.scheduler.tick, Duration::from_secs(30));
         assert_eq!(cfg.bind_addr.port(), 8080);
+        assert_eq!(cfg.costs.cache_ttl, Duration::from_secs(300));
+        assert_eq!(cfg.costs.prices, UnitPrices::default());
+    }
+
+    #[test]
+    fn precos_de_custo_configuraveis() {
+        let cfg = load(&[
+            ("RM_ADMIN_USERNAME", "chefe"),
+            ("RM_ADMIN_PASSWORD", "x"),
+            ("RM_PRICE_MEMORY_GB_MIN", "0.0003"),
+            ("RM_PRICE_NETWORK_EGRESS_GB", "0"),
+            ("RM_COSTS_CACHE_TTL_SECS", "60"),
+        ])
+        .unwrap();
+        assert_eq!(cfg.costs.prices.memory_gb_minute, 0.0003);
+        assert_eq!(cfg.costs.prices.network_egress_gb, 0.0);
+        assert_eq!(
+            cfg.costs.prices.cpu_vcpu_minute,
+            UnitPrices::default().cpu_vcpu_minute
+        );
+        assert_eq!(cfg.costs.cache_ttl, Duration::from_secs(60));
     }
 
     #[test]
@@ -389,6 +447,10 @@ mod tests {
             ("RM_SCHEDULE_TIMEZONE", "Lua/Base"),
             ("RM_SCHEDULE_CATCHUP_SECS", "-5"),
             ("RM_SCHEDULER_TICK_SECS", "0"),
+            ("RM_COSTS_CACHE_TTL_SECS", "0"),
+            ("RM_PRICE_CPU_VCPU_MIN", "-0.1"),
+            ("RM_PRICE_MEMORY_GB_MIN", "NaN"),
+            ("RM_PRICE_VOLUME_GB_MIN", "caro"),
         ] {
             let err = load(&[
                 ("RM_ADMIN_USERNAME", "chefe"),

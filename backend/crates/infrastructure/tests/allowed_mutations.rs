@@ -123,3 +123,32 @@ fn detector_acusa_mutation_proibida() {
         ["deploymentRemove", "serviceDelete", "projectDelete"]
     );
 }
+
+#[test]
+fn mutation_de_cobranca_e_proibida() {
+    let doc = r#"
+        mutation Limit($input: UsageLimitSetInput!) {
+          usageLimitSet(input: $input)
+        }
+    "#;
+    let fields = mutation_fields(doc);
+    assert_eq!(fields, ["usageLimitSet"]);
+    assert!(!ALLOWED.contains(&fields[0].as_str()));
+}
+
+#[test]
+fn consultas_de_custo_sao_somente_leitura() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("graphql");
+    for name in [
+        "project_usage.graphql",
+        "estimated_usage.graphql",
+        "billing_period.graphql",
+    ] {
+        let source = std::fs::read_to_string(dir.join(name)).unwrap();
+        assert!(
+            mutation_fields(&source).is_empty(),
+            "{name} declara mutation"
+        );
+        assert!(strip(&source).trim_start().starts_with("query"), "{name}");
+    }
+}

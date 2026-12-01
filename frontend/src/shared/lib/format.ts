@@ -37,6 +37,16 @@ export const RUN_LABEL = labels<RunStatus>(
 /** Locale do `Intl` para o idioma ativo. */
 const locale = () => currentLanguage()
 
+/** Valor em dólares (moeda de cobrança do Railway) no formato do idioma ativo. */
+export function formatCurrency(value: number, lang: string = locale()): string {
+  return new Intl.NumberFormat(lang, { style: 'currency', currency: 'USD' }).format(value)
+}
+
+/** Só a data (ex.: "01/11/2026"), sem horário. */
+export function formatDate(iso: string): string {
+  return new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(new Date(iso))
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
   return iso ? new Intl.DateTimeFormat(locale(), { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(iso)) : '—'
 }

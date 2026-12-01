@@ -1,0 +1,11 @@
+# Uso projetado para o fim do ciclo de cobrança atual. Somente leitura.
+query EstimatedUsage($projectId: String!) {
+  estimatedUsage(
+    projectId: $projectId
+    measurements: [CPU_USAGE, MEMORY_USAGE_GB, NETWORK_TX_GB, DISK_USAGE_GB, BACKUP_USAGE_GB]
+  ) {
+    measurement
+    estimatedValue
+    projectId
+  }
+}

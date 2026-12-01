@@ -8,6 +8,7 @@ import { type Mode, readMode, writeMode } from '@/features/auth/lib/mode'
 import { useIsMobile } from '@/shared/lib/mobile'
 import { CliApp } from '@/features/console/components/CliApp'
 import { ConsolePage } from '@/features/console/components/ConsolePage'
+import { Costs } from '@/features/costs/components/Costs'
 import { Dashboard } from '@/features/dashboard/components/Dashboard'
 import { History } from '@/features/history/components/History'
 import { Layout } from '@/app/layout/Layout'
@@ -69,6 +70,7 @@ export function App() {
         <Route index element={<Dashboard />} />
         <Route path="projects" element={<Projects />} />
         <Route path="projects/:id" element={<ProjectDetail />} />
+        <Route path="costs" element={<Costs />} />
         <Route path="logs" element={<Logs />} />
         <Route path="schedules" element={<Schedules />} />
         <Route path="history" element={<History />} />

@@ -50,9 +50,12 @@ arquivo SQLite; o token do Railway é guardado cifrado.
   ambiente e serviço) e no botão **Logs** de cada serviço na tela do projeto. Filtros por
   deploy, período, severidade e texto, acompanhamento ao vivo (consulta a cada 3 s, que
   pausa com a aba oculta) e cópia/download do trecho exibido. Detalhes em [Logs](#logs).
+- **Custos**: quanto cada projeto gerenciado custou no ciclo de cobrança atual e a estimativa
+  até o fim do ciclo, com divisão por recurso (CPU, memória, rede, volume) e por serviço.
+  Detalhes em [Custos](#custos).
 
 Fora do escopo desta versão: expressões cron livres, feriados, criar/excluir projetos ou serviços,
-notificações, múltiplas contas, custos.
+notificações, múltiplas contas, faturas e histórico de custos de ciclos anteriores.
 
 ## Requisitos
 
@@ -91,6 +94,11 @@ Toda a configuração vem de variáveis de ambiente; a lista completa e comentad
 | `RM_SCHEDULE_TIMEZONE` | Fuso padrão das agendas (nome IANA). | `America/Sao_Paulo` |
 | `RM_SCHEDULE_CATCHUP_SECS` | Até quanto tempo depois um evento perdido ainda é executado (0 = nunca). | `1800` |
 | `RM_SCHEDULER_TICK_SECS` | Intervalo em que o agendador avalia as agendas. | `30` |
+| `RM_COSTS_CACHE_TTL_SECS` | Por quanto tempo a tela **Custos** reaproveita a última leitura. | `300` |
+| `RM_PRICE_CPU_VCPU_MIN` | Preço (USD) por vCPU-minuto. | US$ 20/vCPU/mês |
+| `RM_PRICE_MEMORY_GB_MIN` | Preço (USD) por GB-minuto de memória. | US$ 10/GB/mês |
+| `RM_PRICE_NETWORK_EGRESS_GB` | Preço (USD) por GB de tráfego de saída. | `0.05` |
+| `RM_PRICE_VOLUME_GB_MIN` / `RM_PRICE_BACKUP_GB_MIN` | Preço (USD) por GB-minuto de volume / de backup. | US$ 0,15/GB/mês |
 
 O processo **não inicia** sem o nome e a senha do usuário master e recusa valores inválidos
 (chave mestra malformada, números fora de faixa) com uma mensagem indicando a variável.
@@ -170,8 +178,8 @@ O acesso tem dois tipos de usuário:
 
 | Papel | Pode |
 |---|---|
-| `viewer` (somente leitura) | Consultar visão geral, projetos, serviços, agendas, histórico e logs. |
-| `operator` | Tudo do `viewer` + ligar/desligar, atualizar estados, sincronizar projetos, pausar/retomar agendas e criar/cancelar ações agendadas. |
+| `viewer` (somente leitura) | Consultar visão geral, projetos, serviços, agendas, histórico, logs e custos. |
+| `operator` | Tudo do `viewer` + ligar/desligar, atualizar estados e custos, sincronizar projetos, pausar/retomar agendas e criar/cancelar ações agendadas. |
 | `admin` | Tudo do `operator` + cadastrar/editar/remover projetos, serviços e agendas e gerenciar o token do Railway. |
 
 As permissões são checadas no backend (`403` quando o papel não basta); a interface só
@@ -279,6 +287,29 @@ os filtros na URL (`/logs?instance=…&severity=error`), então o link reabre a 
   mascara** nada: se a aplicação imprime segredos, eles aparecem para quem tem acesso ao
   manager.
 - O acompanhamento ao vivo consome o rate limit do Railway (uma consulta por tela aberta).
+
+## Custos
+
+A tela **Custos** mostra, para o ciclo de cobrança atual, o valor acumulado e a estimativa
+até o fim do ciclo, no total e por projeto gerenciado, com a divisão por recurso; cada projeto
+abre a lista dos seus serviços (inclusive os que não estão importados no manager).
+
+- Os dados vêm do Railway na hora (`usage` e `estimatedUsage`, somente leitura); nada é
+  gravado no banco. A última leitura fica em memória por `RM_COSTS_CACHE_TTL_SECS`; o botão
+  **Atualizar** (a partir de `operator`) força uma nova leitura.
+- A API do Railway devolve **quantidades** (vCPU-minuto, GB-minuto, GB), não dólares. O
+  manager multiplica pelos preços `RM_PRICE_*` — por padrão os preços públicos do Railway,
+  convertidos com um mês de 30 dias. Créditos, descontos, plano e impostos não entram na
+  conta, então o valor **pode diferir da fatura**. Se o Railway mudar os preços, ajuste as
+  variáveis.
+- Só os projetos gerenciados aparecem; projetos do workspace que não foram importados ficam
+  de fora dos totais.
+- O período do ciclo é lido do workspace quando o token tem acesso aos dados de cobrança;
+  sem acesso, a tela mostra só "ciclo de cobrança atual".
+- Cada atualização faz duas consultas por projeto (respeitando `RM_RAILWAY_RPS`). Se um
+  projeto falhar, os demais continuam aparecendo e os totais avisam que estão incompletos;
+  se a atualização inteira falhar, a tela mantém a leitura anterior marcada como
+  desatualizada.
 
 ## Limitações conhecidas
 

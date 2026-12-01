@@ -4,6 +4,7 @@
 import type {
   ApiErrorBody,
   AssignableRole,
+  CostReport,
   Credential,
   CredentialKind,
   Dashboard,
@@ -109,6 +110,9 @@ export const api = {
 
   dashboard: () => get<Dashboard>('/api/dashboard'),
   refresh: () => post<{ report: RefreshReport }>('/api/dashboard/refresh'),
+
+  costs: () => get<CostReport>('/api/costs'),
+  refreshCosts: () => post<CostReport>('/api/costs/refresh'),
 
   discoverProjects: () => get<{ workspaces: DiscoveredWorkspace[] }>('/api/railway/projects'),
   projects: () => get<{ projects: Project[] }>('/api/projects'),

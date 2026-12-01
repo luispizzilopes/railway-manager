@@ -1,0 +1,11 @@
+# Início e fim do ciclo de cobrança do workspace. Somente leitura.
+query BillingPeriod($workspaceId: String!) {
+  workspace(workspaceId: $workspaceId) {
+    customer {
+      billingPeriod {
+        start
+        end
+      }
+    }
+  }
+}

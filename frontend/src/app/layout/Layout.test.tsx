@@ -14,7 +14,15 @@ describe('layout', () => {
     await userEvent.tab()
     expect(screen.getByRole('link', { name: 'Projetos' })).toHaveFocus()
     await userEvent.tab()
+    expect(screen.getByRole('link', { name: 'Custos' })).toHaveFocus()
+    await userEvent.tab()
     expect(screen.getByRole('link', { name: 'Agendas' })).toHaveFocus()
+  })
+
+  it('custos fica no menu e marca a tela atual', () => {
+    mockFetch({})
+    renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/costs' })
+    expect(screen.getByRole('link', { name: 'Custos' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('marca a tela atual na navegação', () => {

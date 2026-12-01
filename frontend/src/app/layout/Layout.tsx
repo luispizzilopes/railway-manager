@@ -14,12 +14,13 @@ import { roleLabel, useSession } from '@/features/auth/lib/session'
 import { useTheme } from '@/shared/lib/theme'
 
 /** Chave do rótulo em `nav.*` no catálogo. */
-type NavKey = 'overview' | 'projects' | 'schedules' | 'history' | 'logs' | 'console' | 'users' | 'settings'
+type NavKey = 'overview' | 'projects' | 'costs' | 'schedules' | 'history' | 'logs' | 'console' | 'users' | 'settings'
 type NavItem = { to: string; label: NavKey; icon: IconName; end?: boolean; master?: boolean }
 
 const NAV: NavItem[] = [
   { to: '/', label: 'overview', icon: 'overview', end: true },
   { to: '/projects', label: 'projects', icon: 'projects' },
+  { to: '/costs', label: 'costs', icon: 'costs' },
   { to: '/schedules', label: 'schedules', icon: 'schedules' },
   { to: '/history', label: 'history', icon: 'history' },
   { to: '/logs', label: 'logs', icon: 'logs' },

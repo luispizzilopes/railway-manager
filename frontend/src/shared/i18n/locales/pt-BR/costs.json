@@ -1,0 +1,44 @@
+{
+  "title": "Custos",
+  "loading": "Carregando custos…",
+  "period": "Ciclo de {{start}} a {{end}}",
+  "periodUnknown": "Ciclo de cobrança atual",
+  "readAt": "lido {{when}}",
+  "refresh": "Atualizar",
+  "refreshed": "Custos atualizados",
+  "configure": "Configurar token",
+  "stale": "Não foi possível atualizar os custos: {{error}} Exibindo a leitura de {{when}}.",
+  "incomplete": "Alguns projetos não puderam ser lidos; os totais consideram só os demais.",
+  "note": "Valores calculados a partir do uso informado pelo Railway e dos preços unitários configurados. Créditos, descontos, plano e impostos não entram na conta, então o valor pode diferir da fatura.",
+  "summary": {
+    "label": "Resumo de custos",
+    "current": "Acumulado no ciclo",
+    "estimated": "Estimativa ao fim do ciclo",
+    "projects": "Projetos",
+    "byResource": "Custo acumulado por recurso",
+    "none": "Nenhum uso registrado neste ciclo"
+  },
+  "resource": {
+    "cpu": "CPU",
+    "memory": "Memória",
+    "network": "Rede (saída)",
+    "volume": "Volume"
+  },
+  "table": {
+    "label": "Custos por projeto",
+    "project": "Projeto",
+    "current": "Acumulado",
+    "estimated": "Estimativa",
+    "expand": "Mostrar serviços de {{name}}",
+    "collapse": "Ocultar serviços de {{name}}",
+    "unavailable": "Indisponível",
+    "noServices": "Nenhum uso registrado neste ciclo.",
+    "unmanaged": "Não gerenciado",
+    "unassigned": "Sem serviço"
+  },
+  "empty": {
+    "title": "Nenhum projeto gerenciado",
+    "body": "Cadastre ou importe projetos para acompanhar os custos.",
+    "action": "Ir para projetos"
+  }
+}
