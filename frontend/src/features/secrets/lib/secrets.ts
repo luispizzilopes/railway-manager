@@ -5,7 +5,14 @@ import type { BindingMode, SecretField, SourceTarget } from '@/shared/api/types'
 export const FIELDS: Record<SourceTarget['kind'], SecretField[]> = {
   database: ['password'],
   bucket: ['access_key_id', 'secret_access_key'],
+  custom: ['secret'],
 }
+
+export const LENGTH_MIN = 16
+export const LENGTH_MAX = 256
+export const LENGTH_DEFAULT = 48
+
+export const validLength = (value: string) => Number.isInteger(Number(value)) && Number(value) >= LENGTH_MIN && Number(value) <= LENGTH_MAX
 
 export const MODES: BindingMode[] = ['template', 'value', 'replace']
 

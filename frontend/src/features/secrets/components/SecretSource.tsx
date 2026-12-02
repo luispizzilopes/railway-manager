@@ -11,6 +11,7 @@ import type {
   BindingMode,
   BindingView,
   RotationKind,
+  SecretCharset,
   SecretField,
   SecretPlan,
   SourceDetail,
@@ -26,8 +27,8 @@ import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { errorMessage } from '@/shared/i18n/errors'
 import { formatDateTime, relativeTime } from '@/shared/lib/format'
 import { useSession } from '@/features/auth/lib/session'
-import { FIELDS, MODES, maskedPreview, templateProblem, usesReference, validVariableName } from '@/features/secrets/lib/secrets'
-import { StatusChip, TargetLabel } from './Secrets'
+import { FIELDS, MODES, maskedPreview, templateProblem, usesReference, validLength, validVariableName } from '@/features/secrets/lib/secrets'
+import { GeneratorFields, StatusChip, TargetLabel } from './Secrets'
 
 function BindingDialog({
   source,
@@ -220,6 +221,34 @@ function ScheduleForm({ source }: { source: SourceDetail }) {
   )
 }
 
+function GeneratorForm({ source, length, charset }: { source: string; length: number; charset: SecretCharset }) {
+  const { t } = useTranslation('secrets')
+  const [len, setLen] = useState(String(length))
+  const [chars, setChars] = useState<SecretCharset>(charset)
+  const save = useFeedbackMutation({
+    mutationFn: () => api.updateSecretSource(source, { secret_length: Number(len), secret_charset: chars }),
+    success: t('generator.saved'),
+    invalidate: [['secret-source', source], ['secret-sources']],
+  })
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    save.mutate()
+  }
+
+  return (
+    <form className="stack" onSubmit={submit} aria-label={t('generator.title')}>
+      <p className="muted">{t('generator.body')}</p>
+      <GeneratorFields length={len} charset={chars} onLength={setLen} onCharset={setChars} />
+      <div className="row">
+        <Button type="submit" loading={save.isPending} disabled={!validLength(len)}>
+          {t('generator.submit')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 function PlanDialog({
   plan,
   busy,
@@ -252,7 +281,7 @@ function PlanDialog({
               <span>{w}</span>
             </div>
           ))}
-          {plan.bindings.length > 0 && (
+          {(plan.bindings.length > 0 || plan.source) && (
             <Table label={t('plan.label')}>
               <thead>
                 <tr>
@@ -262,6 +291,15 @@ function PlanDialog({
                 </tr>
               </thead>
               <tbody>
+                {plan.source && (
+                  <tr data-testid="plan-source">
+                    <td>
+                      {plan.source.service_name} <span className="subtle">· {t('plan.origin')}</span>
+                    </td>
+                    <td className="mono">{plan.source.variable_name}</td>
+                    <td>{t(`redeploy.${plan.source.redeploy}`)}</td>
+                  </tr>
+                )}
                 {plan.bindings.map((b) => (
                   <tr key={b.binding_id} data-testid="plan-binding">
                     <td>
@@ -343,7 +381,7 @@ function RotationProgress({ id, onReapply }: { id: string; onReapply: () => void
             {data.items.map((i) => (
               <tr key={i.id} data-testid="rotation-item">
                 <td>
-                  {i.service_name} <span className="subtle">· {i.environment_name}</span>
+                  {i.service_name} <span className="subtle">· {i.binding_id ? i.environment_name : t('plan.origin')}</span>
                 </td>
                 <td className="mono">{i.variable_name}</td>
                 <td>
@@ -521,6 +559,17 @@ export function SecretSource() {
             </Table>
           )}
         </section>
+
+        {s.target.kind === 'custom' && (
+          <section className="card" aria-label={t('generator.title')}>
+            <div className="card-head">
+              <h3>{t('generator.title')}</h3>
+            </div>
+            <div className="card-body">
+              <GeneratorForm key={s.updated_at} source={s.id} length={s.target.generator.length} charset={s.target.generator.charset} />
+            </div>
+          </section>
+        )}
 
         <section className="card" aria-label={t('schedule.title')}>
           <div className="card-head">

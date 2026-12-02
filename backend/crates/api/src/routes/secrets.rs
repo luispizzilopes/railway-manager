@@ -9,7 +9,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use domain::ids::{ProjectId, SecretBindingId, SecretPlanId, SecretRotationId, SecretSourceId};
 use domain::secrets::{
-    BindingMode, BindingSpec, DatabaseEngine, RotationKind, SecretField, SourceTarget,
+    BindingMode, BindingSpec, DatabaseEngine, RotationKind, SecretCharset, SecretField,
+    SecretGenerator, SourceTarget,
 };
 use serde::{Deserialize, Deserializer};
 use serde_json::json;
@@ -40,6 +41,25 @@ pub struct SourceInput {
     railway_service_id: Option<String>,
     engine: Option<String>,
     railway_bucket_id: Option<String>,
+    /// Fonte personalizada: variável do serviço e gerador do novo valor.
+    variable_name: Option<String>,
+    secret_length: Option<u16>,
+    secret_charset: Option<String>,
+}
+
+/// Gerador pedido; campos ausentes usam o padrão (ou o valor atual no PATCH).
+fn generator(
+    base: SecretGenerator,
+    length: Option<u16>,
+    charset: Option<&str>,
+) -> ApiResult<SecretGenerator> {
+    Ok(SecretGenerator {
+        length: length.unwrap_or(base.length),
+        charset: charset
+            .map(|c| parse::<SecretCharset>("secret_charset", c))
+            .transpose()?
+            .unwrap_or(base.charset),
+    })
 }
 
 fn required<'a>(field: &str, value: &'a Option<String>) -> ApiResult<&'a str> {
@@ -66,6 +86,20 @@ pub async fn create_secret_source(
             railway_bucket_id: parse(
                 "railway_bucket_id",
                 required("railway_bucket_id", &input.railway_bucket_id)?,
+            )?,
+        },
+        "custom" => SourceTarget::Custom {
+            railway_service_id: parse(
+                "railway_service_id",
+                required("railway_service_id", &input.railway_service_id)?,
+            )?,
+            // Preenchido pelo caso de uso a partir do Railway.
+            service_name: String::new(),
+            variable_name: required("variable_name", &input.variable_name)?.to_owned(),
+            generator: generator(
+                SecretGenerator::default(),
+                input.secret_length,
+                input.secret_charset.as_deref(),
             )?,
         },
         other => return Err(ApiError::bad_request(format!("kind inválido: '{other}'"))),
@@ -109,6 +143,8 @@ where
 pub struct SourcePatch {
     display_name: Option<String>,
     engine: Option<String>,
+    secret_length: Option<u16>,
+    secret_charset: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     schedule: Option<Option<ScheduleBody>>,
 }
@@ -120,8 +156,22 @@ pub async fn update_secret_source(
 ) -> ApiResult<Response> {
     let source: SecretSourceId = id(&source)?;
     let Json(input) = body?;
+    let generator = if input.secret_length.is_some() || input.secret_charset.is_some() {
+        let current = match state.secrets.get(source).await?.summary.source.target {
+            SourceTarget::Custom { generator, .. } => generator,
+            _ => SecretGenerator::default(),
+        };
+        Some(generator(
+            current,
+            input.secret_length,
+            input.secret_charset.as_deref(),
+        )?)
+    } else {
+        None
+    };
     let changes = SourceChanges {
         display_name: input.display_name,
+        generator,
         engine: input
             .engine
             .as_deref()

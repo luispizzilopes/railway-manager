@@ -151,6 +151,7 @@ fn plan(source: &SecretSource, expires_at: DateTime<Utc>) -> SecretPlan {
         id: SecretPlanId::new(),
         source_id: source.id,
         kind: RotationKind::Rotate,
+        source: None,
         bindings: vec![],
         warnings: vec!["aviso".into()],
         created_at: Utc::now(),
@@ -462,4 +463,49 @@ async fn remover_projeto_remove_fontes() {
         .await
         .unwrap();
     assert!(f.sources.list().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn fonte_personalizada_persiste_gerador_e_permite_varias_variaveis() {
+    let f = fixture().await;
+    let custom = |var: &str| {
+        SecretSource::new(
+            f.project.id,
+            f.env.id,
+            var,
+            SourceTarget::Custom {
+                railway_service_id: rid(21),
+                service_name: "Kerdos API".into(),
+                variable_name: var.into(),
+                generator: SecretGenerator {
+                    length: 32,
+                    charset: SecretCharset::Hex,
+                },
+            },
+            Utc::now(),
+        )
+        .unwrap()
+    };
+    let jwt = custom("JWT_SECRET");
+    f.sources.insert(&jwt).await.unwrap();
+    f.sources.insert(&custom("API_KEY")).await.unwrap();
+    assert!(matches!(
+        f.sources.insert(&custom("JWT_SECRET")).await,
+        Err(RepoError::Conflict(_))
+    ));
+    // Banco no mesmo serviço: outra fonte, sem conflito; o segundo banco conflita.
+    f.sources.insert(&database(&f, 21)).await.unwrap();
+    assert!(matches!(
+        f.sources.insert(&database(&f, 21)).await,
+        Err(RepoError::Conflict(_))
+    ));
+    let stored = f.sources.get(jwt.id).await.unwrap().unwrap();
+    assert_eq!(stored.target, jwt.target);
+
+    let r = rotation(&jwt, RotationStatus::Succeeded, None, Utc::now());
+    f.rotations.insert(&r, &[]).await.unwrap();
+    assert_eq!(
+        f.rotations.get(r.id).await.unwrap().unwrap().0.target,
+        jwt.target
+    );
 }

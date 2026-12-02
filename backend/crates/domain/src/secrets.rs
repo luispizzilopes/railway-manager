@@ -21,15 +21,20 @@ pub const VARIABLE_NAME_MAX: usize = 255;
 pub const TEMPLATE_MAX: usize = 4000;
 pub const INTERVAL_DAYS_MIN: u16 = 1;
 pub const INTERVAL_DAYS_MAX: u16 = 365;
+pub const SECRET_LENGTH_MIN: u16 = 16;
+pub const SECRET_LENGTH_MAX: u16 = 256;
+pub const SECRET_LENGTH_DEFAULT: u16 = 48;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
     Database,
     Bucket,
+    /// Variável de um serviço qualquer (ex.: `JWT_SECRET`), com valor gerado aqui.
+    Custom,
 }
 
-str_enum!(SourceKind { Database => "database", Bucket => "bucket" });
+str_enum!(SourceKind { Database => "database", Bucket => "bucket", Custom => "custom" });
 
 impl SourceKind {
     /// Campos de segredo disponíveis para vínculos.
@@ -37,7 +42,63 @@ impl SourceKind {
         match self {
             Self::Database => &[SecretField::Password],
             Self::Bucket => &[SecretField::AccessKeyId, SecretField::SecretAccessKey],
+            Self::Custom => &[SecretField::Secret],
         }
+    }
+}
+
+/// Alfabeto do valor gerado para fontes personalizadas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SecretCharset {
+    /// Letras e dígitos: seguro em URLs, connection strings e shells.
+    Alphanumeric,
+    Hex,
+}
+
+str_enum!(SecretCharset { Alphanumeric => "alphanumeric", Hex => "hex" });
+
+impl SecretCharset {
+    fn alphabet(self) -> &'static [u8] {
+        match self {
+            Self::Alphanumeric => b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+            Self::Hex => b"0123456789abcdef",
+        }
+    }
+}
+
+/// Como gerar o novo valor de uma fonte personalizada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SecretGenerator {
+    pub length: u16,
+    pub charset: SecretCharset,
+}
+
+impl Default for SecretGenerator {
+    fn default() -> Self {
+        Self {
+            length: SECRET_LENGTH_DEFAULT,
+            charset: SecretCharset::Alphanumeric,
+        }
+    }
+}
+
+impl SecretGenerator {
+    pub fn validate(self) -> Result<Self, InvalidSecretConfig> {
+        if (SECRET_LENGTH_MIN..=SECRET_LENGTH_MAX).contains(&self.length) {
+            Ok(self)
+        } else {
+            Err(InvalidSecretConfig::Length)
+        }
+    }
+
+    /// Gera o valor. `pick(n)` devolve um índice aleatório uniforme em `0..n`, vindo
+    /// de um gerador criptograficamente seguro.
+    pub fn generate(self, mut pick: impl FnMut(usize) -> usize) -> String {
+        let alphabet = self.charset.alphabet();
+        (0..self.length)
+            .map(|_| char::from(alphabet[pick(alphabet.len()) % alphabet.len()]))
+            .collect()
     }
 }
 
@@ -94,12 +155,15 @@ pub enum SecretField {
     Password,
     AccessKeyId,
     SecretAccessKey,
+    /// Valor da variável de uma fonte personalizada.
+    Secret,
 }
 
 str_enum!(SecretField {
     Password => "password",
     AccessKeyId => "access_key_id",
     SecretAccessKey => "secret_access_key",
+    Secret => "secret",
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -136,8 +200,14 @@ pub enum InvalidSecretConfig {
     MissingTemplate,
     #[error("o intervalo deve ficar entre {INTERVAL_DAYS_MIN} e {INTERVAL_DAYS_MAX} dias")]
     Interval,
-    #[error("fontes de banco exigem o motor; buckets não têm motor")]
+    #[error("só fontes de banco têm motor")]
     Engine,
+    #[error(
+        "o tamanho do valor gerado deve ficar entre {SECRET_LENGTH_MIN} e {SECRET_LENGTH_MAX} caracteres"
+    )]
+    Length,
+    #[error("só fontes personalizadas têm gerador")]
+    Generator,
 }
 
 /// Valida o nome de uma variável de ambiente no formato aceito pelo Railway.
@@ -408,7 +478,7 @@ impl RotationSchedule {
     }
 }
 
-/// Origem do segredo: serviço de banco ou bucket num ambiente.
+/// Origem do segredo num ambiente: serviço de banco, bucket ou variável de um serviço.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SourceTarget {
@@ -419,6 +489,13 @@ pub enum SourceTarget {
     Bucket {
         railway_bucket_id: RailwayBucketId,
     },
+    Custom {
+        railway_service_id: RailwayServiceId,
+        /// Nome do serviço no momento do cadastro (para histórico e itens).
+        service_name: String,
+        variable_name: String,
+        generator: SecretGenerator,
+    },
 }
 
 impl SourceTarget {
@@ -426,6 +503,25 @@ impl SourceTarget {
         match self {
             Self::Database { .. } => SourceKind::Database,
             Self::Bucket { .. } => SourceKind::Bucket,
+            Self::Custom { .. } => SourceKind::Custom,
+        }
+    }
+
+    /// Normaliza e valida o nome da variável e o gerador de uma fonte personalizada.
+    pub fn validate(self) -> Result<Self, InvalidSecretConfig> {
+        match self {
+            Self::Custom {
+                railway_service_id,
+                service_name,
+                variable_name,
+                generator,
+            } => Ok(Self::Custom {
+                railway_service_id,
+                service_name,
+                variable_name: validate_variable_name(&variable_name)?,
+                generator: generator.validate()?,
+            }),
+            other => Ok(other),
         }
     }
 }
@@ -478,7 +574,18 @@ impl SecretSource {
                 *e = engine;
                 Ok(())
             }
-            SourceTarget::Bucket { .. } => Err(InvalidSecretConfig::Engine),
+            _ => Err(InvalidSecretConfig::Engine),
+        }
+    }
+
+    /// Troca o gerador de uma fonte personalizada.
+    pub fn set_generator(&mut self, value: SecretGenerator) -> Result<(), InvalidSecretConfig> {
+        match &mut self.target {
+            SourceTarget::Custom { generator, .. } => {
+                *generator = value.validate()?;
+                Ok(())
+            }
+            _ => Err(InvalidSecretConfig::Generator),
         }
     }
 }
@@ -658,11 +765,23 @@ pub struct PlanBinding {
     pub warning: Option<String>,
 }
 
+/// Serviço de origem de uma fonte personalizada: recebe o novo valor e é redeployado.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanSource {
+    pub service_name: String,
+    pub variable_name: String,
+    pub current_state: ObservedState,
+    pub redeploy: RedeployDecision,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SecretPlan {
     pub id: SecretPlanId,
     pub source_id: SecretSourceId,
     pub kind: RotationKind,
+    /// Só em rotações de fontes personalizadas.
+    #[serde(default)]
+    pub source: Option<PlanSource>,
     pub bindings: Vec<PlanBinding>,
     pub warnings: Vec<String>,
     pub created_at: DateTime<Utc>,
@@ -780,7 +899,7 @@ mod tests {
         let new = |f| match f {
             SecretField::AccessKeyId => Some("AK"),
             SecretField::SecretAccessKey => Some("SK"),
-            SecretField::Password => None,
+            SecretField::Password | SecretField::Secret => None,
         };
         assert_eq!(
             build_value(v.rule(), new, |_| None, None).unwrap(),
@@ -826,6 +945,59 @@ mod tests {
         assert_eq!(
             build_value(v.rule(), |_| None, |_| None, None).unwrap_err(),
             BuildError::MissingField(SecretField::Password)
+        );
+    }
+
+    #[test]
+    fn gerador_respeita_tamanho_e_alfabeto() {
+        let mut n = 0usize;
+        let mut counter = |len: usize| {
+            n += 1;
+            n % len
+        };
+        let hex = SecretGenerator {
+            length: 32,
+            charset: SecretCharset::Hex,
+        }
+        .generate(&mut counter);
+        assert_eq!(hex.len(), 32);
+        assert!(hex.chars().all(|c| c.is_ascii_hexdigit()), "{hex}");
+        let alnum = SecretGenerator::default().generate(&mut counter);
+        assert_eq!(alnum.len(), usize::from(SECRET_LENGTH_DEFAULT));
+        assert!(alnum.chars().all(|c| c.is_ascii_alphanumeric()), "{alnum}");
+        assert!(
+            SecretGenerator {
+                length: 8,
+                charset: SecretCharset::Hex
+            }
+            .validate()
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn fonte_personalizada_valida_variavel_e_aceita_template() {
+        let target = SourceTarget::Custom {
+            railway_service_id: "00000000-0000-4000-8000-000000000001".parse().unwrap(),
+            service_name: "Kerdos API".into(),
+            variable_name: " JWT_SECRET ".into(),
+            generator: SecretGenerator::default(),
+        };
+        let SourceTarget::Custom { variable_name, .. } = target.validate().unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(variable_name, "JWT_SECRET");
+        let v = spec(BindingMode::Template, None, Some("Bearer {{secret}}"))
+            .validate(SourceKind::Custom)
+            .unwrap();
+        assert_eq!(
+            build_value(v.rule(), |_| Some("abc"), |_| None, None).unwrap(),
+            "Bearer abc"
+        );
+        assert!(
+            spec(BindingMode::Template, None, Some("{{password}}"))
+                .validate(SourceKind::Custom)
+                .is_err()
         );
     }
 

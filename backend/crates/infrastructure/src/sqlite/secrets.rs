@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use domain::ids::{SecretBindingId, SecretPlanId, SecretRotationId, SecretSourceId};
 use domain::secrets::{
-    BindingSpec, RotationSchedule, SecretBinding, SecretPlan, SecretRotation, SecretRotationItem,
-    SecretSource, SourceKind, SourceTarget,
+    BindingSpec, RotationSchedule, SecretBinding, SecretGenerator, SecretPlan, SecretRotation,
+    SecretRotationItem, SecretSource, SourceKind, SourceTarget,
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{SqliteConnection, SqlitePool};
@@ -47,29 +47,54 @@ fn corrupt(detail: impl std::fmt::Display) -> RepoError {
     ))
 }
 
-/// Colunas `(kind, engine, railway_service_id, railway_bucket_id)` do alvo.
-fn target_columns(
-    target: &SourceTarget,
-) -> (
-    &'static str,
-    Option<&'static str>,
-    Option<String>,
-    Option<String>,
-) {
+/// Colunas do alvo da fonte (e da cópia na rotação).
+struct TargetColumns {
+    kind: &'static str,
+    engine: Option<&'static str>,
+    service: Option<String>,
+    bucket: Option<String>,
+    service_name: Option<String>,
+    variable_name: Option<String>,
+    length: Option<i64>,
+    charset: Option<&'static str>,
+}
+
+fn target_columns(target: &SourceTarget) -> TargetColumns {
+    let mut c = TargetColumns {
+        kind: target.kind().as_str(),
+        engine: None,
+        service: None,
+        bucket: None,
+        service_name: None,
+        variable_name: None,
+        length: None,
+        charset: None,
+    };
     match target {
         SourceTarget::Database {
             railway_service_id,
             engine,
-        } => (
-            "database",
-            Some(engine.as_str()),
-            Some(railway_service_id.to_string()),
-            None,
-        ),
+        } => {
+            c.engine = Some(engine.as_str());
+            c.service = Some(railway_service_id.to_string());
+        }
         SourceTarget::Bucket { railway_bucket_id } => {
-            ("bucket", None, None, Some(railway_bucket_id.to_string()))
+            c.bucket = Some(railway_bucket_id.to_string());
+        }
+        SourceTarget::Custom {
+            railway_service_id,
+            service_name,
+            variable_name,
+            generator,
+        } => {
+            c.service = Some(railway_service_id.to_string());
+            c.service_name = Some(service_name.clone());
+            c.variable_name = Some(variable_name.clone());
+            c.length = Some(i64::from(generator.length));
+            c.charset = Some(generator.charset.as_str());
         }
     }
+    c
 }
 
 fn target_from(row: &SqliteRow, kind_column: &str) -> RepoResult<SourceTarget> {
@@ -81,6 +106,15 @@ fn target_from(row: &SqliteRow, kind_column: &str) -> RepoResult<SourceTarget> {
         },
         SourceKind::Bucket => SourceTarget::Bucket {
             railway_bucket_id: row.parse("railway_bucket_id")?,
+        },
+        SourceKind::Custom => SourceTarget::Custom {
+            railway_service_id: row.parse("railway_service_id")?,
+            service_name: row.text("service_name")?,
+            variable_name: row.text("variable_name")?,
+            generator: SecretGenerator {
+                length: u16::try_from(row.int("secret_length")?).map_err(corrupt)?,
+                charset: row.parse("secret_charset")?,
+            },
         },
     })
 }
@@ -165,14 +199,15 @@ fn item_from(row: &SqliteRow) -> RepoResult<SecretRotationItem> {
 }
 
 async fn insert_rotation(conn: &mut SqliteConnection, r: &SecretRotation) -> RepoResult<()> {
-    let (kind, engine, service, bucket) = target_columns(&r.target);
+    let c = target_columns(&r.target);
     sqlx::query(
         "INSERT INTO secret_rotations (id, source_id, source_name, project_name, environment_name,
                                        railway_project_id, railway_environment_id, source_kind,
-                                       engine, railway_service_id, railway_bucket_id, kind,
-                                       trigger, requested_by, plan_id, status, error_message,
+                                       engine, railway_service_id, railway_bucket_id,
+                                       service_name, variable_name, secret_length, secret_charset,
+                                       kind, trigger, requested_by, plan_id, status, error_message,
                                        created_at, started_at, finished_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(r.id.to_string())
     .bind(r.source_id.map(|s| s.to_string()))
@@ -181,10 +216,14 @@ async fn insert_rotation(conn: &mut SqliteConnection, r: &SecretRotation) -> Rep
     .bind(&r.environment_name)
     .bind(r.railway_project_id.as_str())
     .bind(r.railway_environment_id.as_str())
-    .bind(kind)
-    .bind(engine)
-    .bind(service)
-    .bind(bucket)
+    .bind(c.kind)
+    .bind(c.engine)
+    .bind(c.service)
+    .bind(c.bucket)
+    .bind(c.service_name)
+    .bind(c.variable_name)
+    .bind(c.length)
+    .bind(c.charset)
     .bind(r.kind.as_str())
     .bind(r.trigger.as_str())
     .bind(&r.requested_by)
@@ -239,21 +278,26 @@ async fn insert_items(conn: &mut SqliteConnection, items: &[SecretRotationItem])
 #[async_trait]
 impl SecretSourceRepository for SqliteSecretSources {
     async fn insert(&self, s: &SecretSource) -> RepoResult<()> {
-        let (kind, engine, service, bucket) = target_columns(&s.target);
+        let c = target_columns(&s.target);
         sqlx::query(
             "INSERT INTO secret_sources (id, project_id, environment_id, kind, engine,
-                                         railway_service_id, railway_bucket_id, display_name,
-                                         schedule_interval_days, schedule_enabled,
+                                         railway_service_id, railway_bucket_id, service_name,
+                                         variable_name, secret_length, secret_charset,
+                                         display_name, schedule_interval_days, schedule_enabled,
                                          next_rotation_at, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(s.id.to_string())
         .bind(s.project_id.to_string())
         .bind(s.environment_id.to_string())
-        .bind(kind)
-        .bind(engine)
-        .bind(service)
-        .bind(bucket)
+        .bind(c.kind)
+        .bind(c.engine)
+        .bind(c.service)
+        .bind(c.bucket)
+        .bind(c.service_name)
+        .bind(c.variable_name)
+        .bind(c.length)
+        .bind(c.charset)
         .bind(&s.display_name)
         .bind(s.schedule.map(|c| i64::from(c.interval_days)))
         .bind(s.schedule.is_some_and(|c| c.enabled))
@@ -288,15 +332,18 @@ impl SecretSourceRepository for SqliteSecretSources {
     }
 
     async fn update(&self, s: &SecretSource) -> RepoResult<()> {
-        let (_, engine, _, _) = target_columns(&s.target);
+        let c = target_columns(&s.target);
         let affected = sqlx::query(
             "UPDATE secret_sources
-                SET display_name = ?, engine = ?, schedule_interval_days = ?,
-                    schedule_enabled = ?, next_rotation_at = ?, updated_at = ?
+                SET display_name = ?, engine = ?, secret_length = ?, secret_charset = ?,
+                    schedule_interval_days = ?, schedule_enabled = ?, next_rotation_at = ?,
+                    updated_at = ?
               WHERE id = ?",
         )
         .bind(&s.display_name)
-        .bind(engine)
+        .bind(c.engine)
+        .bind(c.length)
+        .bind(c.charset)
         .bind(s.schedule.map(|c| i64::from(c.interval_days)))
         .bind(s.schedule.is_some_and(|c| c.enabled))
         .bind(opt_ts(s.schedule.and_then(|c| c.next_rotation_at)))

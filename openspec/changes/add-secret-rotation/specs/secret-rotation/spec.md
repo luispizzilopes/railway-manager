@@ -8,8 +8,9 @@ Permite rotacionar senhas de bancos de dados (Postgres, MySQL, Redis, MongoDB) e
 O sistema SHALL permitir cadastrar, listar, editar e remover fontes de segredo. Cada fonte MUST pertencer a um projeto gerenciado e a um de seus ambientes, ter um nome de exibição e ser de um dos tipos:
 - `database`: um serviço Railway de banco no ambiente, com motor `postgres`, `mysql`, `redis` ou `mongo`; o campo de segredo disponível é `password`.
 - `bucket`: um bucket Railway no ambiente; os campos de segredo disponíveis são `access_key_id` e `secret_access_key`.
+- `custom`: uma variável de qualquer serviço do ambiente (ex.: `JWT_SECRET` de uma API), com o tamanho (16 a 256) e o alfabeto (letras e dígitos, ou hexadecimal) do valor a gerar; o campo de segredo disponível é `secret`.
 
-Ao cadastrar um banco, o sistema SHALL sugerir o motor a partir da imagem do serviço no Railway e MUST permitir que o administrador o confirme ou altere. O mesmo serviço ou bucket no mesmo ambiente MUST NOT ser cadastrado como fonte mais de uma vez. Remover uma fonte MUST remover seus vínculos e agenda e MUST preservar o histórico de rotações já executadas.
+Ao cadastrar um banco, o sistema SHALL sugerir o motor a partir da imagem do serviço no Railway e MUST permitir que o administrador o confirme ou altere. O mesmo banco ou bucket no mesmo ambiente MUST NOT ser cadastrado como fonte mais de uma vez, nem a mesma variável do mesmo serviço como fonte `custom`; um serviço MAY ter várias variáveis cadastradas como fontes `custom`. Remover uma fonte MUST remover seus vínculos e agenda e MUST preservar o histórico de rotações já executadas.
 
 #### Scenario: Cadastro de banco Postgres
 - **WHEN** o administrador cadastra o serviço `Kerdos DB` do ambiente `production` do projeto `Kerdos` como fonte `database`
@@ -18,6 +19,10 @@ Ao cadastrar um banco, o sistema SHALL sugerir o motor a partir da imagem do ser
 #### Scenario: Cadastro de bucket
 - **WHEN** o administrador cadastra o bucket `kerdos-files` do ambiente `production` como fonte
 - **THEN** a fonte é criada do tipo `bucket` com os campos `access_key_id` e `secret_access_key`
+
+#### Scenario: Cadastro de fonte personalizada
+- **WHEN** o administrador cadastra a variável `JWT_SECRET` do serviço `Kerdos API` como fonte `custom` com 64 caracteres hexadecimais
+- **THEN** a fonte é criada com o campo `secret` e o gerador informado
 
 #### Scenario: Fonte duplicada
 - **WHEN** o administrador tenta cadastrar novamente o mesmo serviço no mesmo ambiente
@@ -30,7 +35,7 @@ Ao cadastrar um banco, o sistema SHALL sugerir o motor a partir da imagem do ser
 ### Requirement: Vínculos com variáveis de consumidores
 O sistema SHALL permitir cadastrar, editar e remover vínculos de uma fonte. Cada vínculo MUST indicar uma instância de serviço consumidora (serviço + ambiente de um projeto gerenciado), o nome da variável de ambiente de destino e um modo:
 - `value`: a variável recebe exatamente o valor de um campo do segredo, escolhido no vínculo.
-- `template`: a variável recebe um texto com placeholders `{{password}}`, `{{access_key_id}}` e/ou `{{secret_access_key}}`, substituídos pelos valores do segredo; o template MUST conter ao menos um placeholder válido para o tipo da fonte e MUST NOT conter placeholders desconhecidos. Referências do Railway (`${{...}}`) SHALL ser gravadas sem alteração.
+- `template`: a variável recebe um texto com placeholders `{{password}}`, `{{access_key_id}}`, `{{secret_access_key}}` e/ou `{{secret}}`, substituídos pelos valores do segredo; o template MUST conter ao menos um placeholder válido para o tipo da fonte e MUST NOT conter placeholders desconhecidos. Referências do Railway (`${{...}}`) SHALL ser gravadas sem alteração.
 - `replace`: o valor atual da variável é lido do Railway e toda ocorrência do valor antigo de um campo do segredo, escolhido no vínculo, é trocada pelo novo valor.
 
 Uma mesma variável de uma mesma instância MUST NOT ser destino de mais de um vínculo da mesma fonte. O nome da variável MUST seguir o formato aceito pelo Railway (letras, dígitos e `_`, sem começar por dígito).
@@ -66,7 +71,7 @@ Antes de rotacionar manualmente, o sistema SHALL gerar um plano com: a fonte e o
 Ao executar uma rotação, o sistema SHALL, nesta ordem:
 1. Registrar a rotação e seus itens antes de enviar qualquer mutation; se o registro falhar, nada é enviado ao Railway.
 2. Ler, quando algum vínculo usa o modo `replace`, o valor antigo do segredo na origem e o valor atual das variáveis de destino.
-3. Resetar o segredo na origem usando o mecanismo nativo do Railway (reset de senha do banco ou reset das chaves do bucket) e, quando o Railway informar que a rotação de um cluster ainda está em andamento, aguardar a conclusão antes de prosseguir.
+3. Resetar o segredo na origem usando o mecanismo nativo do Railway (reset de senha do banco ou reset das chaves do bucket) e, quando o Railway informar que a rotação de um cluster ainda está em andamento, aguardar a conclusão antes de prosseguir. Em fontes `custom`, o novo valor MUST ser gerado com um gerador aleatório criptograficamente seguro, conforme o tamanho e o alfabeto da fonte, e gravado na variável de origem sem deploy automático; o serviço de origem SHALL entrar na etapa 5 como as instâncias consumidoras e aparecer no plano e no resultado como item próprio.
 4. Gravar cada variável vinculada com o novo valor sem disparar deploy automático por variável.
 5. Redeployar uma única vez cada instância consumidora que teve ao menos uma variável gravada com sucesso e que estava em execução; instâncias paradas, dormindo ou aguardando aprovação MUST NOT ser religadas.
 
@@ -75,6 +80,10 @@ Cada vínculo e cada redeploy SHALL ter resultado próprio (`succeeded`, `failed
 #### Scenario: Rotação do Kerdos DB aplicada no Kerdos API
 - **WHEN** o administrador confirma a rotação do `Kerdos DB` vinculado a `ConnectionStrings__DefaultConnection` do `Kerdos API` em execução
 - **THEN** a senha do banco é trocada no Railway, a variável do `Kerdos API` passa a conter a nova senha e o `Kerdos API` é redeployado uma única vez
+
+#### Scenario: Rotação de fonte personalizada
+- **WHEN** o administrador rotaciona a fonte `JWT_SECRET` do `Kerdos API`, vinculada a `AUTH_JWT` do `Kerdos Worker` parado
+- **THEN** um novo valor é gerado e gravado em `JWT_SECRET` e em `AUTH_JWT`, o `Kerdos API` é redeployado e o `Kerdos Worker` não
 
 #### Scenario: Duas variáveis no mesmo serviço
 - **WHEN** a fonte tem dois vínculos para variáveis diferentes do mesmo serviço consumidor
@@ -93,7 +102,7 @@ Cada vínculo e cada redeploy SHALL ter resultado próprio (`succeeded`, `failed
 - **THEN** o sistema não reenvia o reset, consulta o segredo atual da origem e só prossegue para os vínculos se constatar que o segredo mudou; caso contrário, a rotação termina como `failed` com resultado incerto
 
 ### Requirement: Reaplicação do segredo atual
-O sistema SHALL permitir reaplicar o segredo atual de uma fonte aos seus vínculos sem novo reset na origem, com o mesmo plano, confirmação, gravação de variáveis, redeploy e histórico da rotação. Vínculos no modo `replace` MUST ser marcados como `skipped` na reaplicação, pois o valor antigo não é conhecido.
+O sistema SHALL permitir reaplicar o segredo atual de uma fonte aos seus vínculos sem novo reset na origem, com o mesmo plano, confirmação, gravação de variáveis, redeploy e histórico da rotação. Vínculos no modo `replace` MUST ser marcados como `skipped` na reaplicação, pois o valor antigo não é conhecido. Em fontes `custom`, a variável de origem MUST NOT ser regravada na reaplicação.
 
 #### Scenario: Corrigir consumidor que falhou
 - **WHEN** uma rotação terminou `partially_failed` porque a gravação no `Kerdos Worker` falhou e o administrador confirma a reaplicação

@@ -16,10 +16,10 @@ use domain::ids::{
     SecretRotationId, SecretRotationItemId, SecretSourceId,
 };
 use domain::secrets::{
-    BindingMode, BindingSpec, DatabaseEngine, InvalidSecretConfig, PlanBinding, RedeployDecision,
-    RotationKind, RotationSchedule, RotationStatus, RotationTrigger, SecretBinding, SecretField,
-    SecretPlan, SecretRotation, SecretRotationItem, SecretSource, SourceTarget, StepResult,
-    aggregate, build_value, redact, redeploy_decision,
+    BindingMode, BindingSpec, DatabaseEngine, InvalidSecretConfig, PlanBinding, PlanSource,
+    RedeployDecision, RotationKind, RotationSchedule, RotationStatus, RotationTrigger,
+    SecretBinding, SecretField, SecretGenerator, SecretPlan, SecretRotation, SecretRotationItem,
+    SecretSource, SourceTarget, StepResult, aggregate, build_value, redact, redeploy_decision,
 };
 use domain::state::{ObservedState, observe};
 use serde::Serialize;
@@ -44,6 +44,7 @@ const NOT_RUNNING: &str = "instância parada: usará o novo valor ao iniciar";
 const UNKNOWN_STATE: &str = "estado da instância desconhecido: redeploy não feito";
 const NOT_WRITTEN: &str = "variável não gravada";
 const SOURCE_FAILED: &str = "a rotação na origem não foi concluída";
+const SOURCE_UNCHANGED: &str = "variável de origem mantida na reaplicação";
 
 #[derive(Debug, Clone)]
 pub struct SecretsConfig {
@@ -102,6 +103,7 @@ pub struct ScheduleInput {
 pub struct SourceChanges {
     pub display_name: Option<String>,
     pub engine: Option<DatabaseEngine>,
+    pub generator: Option<SecretGenerator>,
     /// `Some(None)` remove a agenda.
     pub schedule: Option<Option<ScheduleInput>>,
 }
@@ -320,15 +322,28 @@ impl SecretRotationService {
             .iter()
             .find(|e| e.id == input.railway_environment_id)
             .ok_or_else(|| AppError::Validation("ambiente não pertence ao projeto".into()))?;
-        let railway_name = match &input.target {
-            SourceTarget::Database {
-                railway_service_id, ..
-            } => detail
+        let service_name = |id: &RailwayServiceId| {
+            detail
                 .services
                 .iter()
-                .find(|s| &s.id == railway_service_id)
+                .find(|s| &s.id == id)
                 .map(|s| s.name.clone())
-                .ok_or_else(|| AppError::Validation("serviço não pertence ao projeto".into()))?,
+                .ok_or_else(|| AppError::Validation("serviço não pertence ao projeto".into()))
+        };
+        let mut target = input.target.validate().map_err(config_error)?;
+        let railway_name = match &mut target {
+            SourceTarget::Database {
+                railway_service_id, ..
+            } => service_name(railway_service_id)?,
+            SourceTarget::Custom {
+                railway_service_id,
+                service_name: name,
+                variable_name,
+                ..
+            } => {
+                *name = service_name(railway_service_id)?;
+                format!("{name} · {variable_name}")
+            }
             SourceTarget::Bucket { railway_bucket_id } => {
                 let result = self
                     .railway
@@ -355,11 +370,11 @@ impl SecretRotationService {
             .display_name
             .filter(|n| !n.trim().is_empty())
             .unwrap_or(railway_name);
-        let source = SecretSource::new(project.id, env.id, &name, input.target, self.clock.now())
+        let source = SecretSource::new(project.id, env.id, &name, target, self.clock.now())
             .map_err(config_error)?;
         match self.sources.insert(&source).await {
             Err(RepoError::Conflict(_)) => Err(AppError::Conflict(
-                "este serviço ou bucket já é uma fonte de segredo neste ambiente".into(),
+                "este serviço, bucket ou variável já é uma fonte de segredo neste ambiente".into(),
             )),
             other => other.map(|()| source).map_err(Into::into),
         }
@@ -435,6 +450,9 @@ impl SecretRotationService {
         }
         if let Some(engine) = changes.engine {
             source.set_engine(engine).map_err(config_error)?;
+        }
+        if let Some(generator) = changes.generator {
+            source.set_generator(generator).map_err(config_error)?;
         }
         if let Some(schedule) = changes.schedule {
             source.schedule = schedule
@@ -564,7 +582,8 @@ impl SecretRotationService {
         source_id: SecretSourceId,
         kind: RotationKind,
     ) -> AppResult<SecretPlan> {
-        self.source(source_id).await?;
+        let source = self.source(source_id).await?;
+        let source_env = self.environment(&source).await?.railway_environment_id;
         let bindings = self.sources.list_bindings(source_id).await?;
         let cred = self.credentials.active().await?;
         let mut views = Vec::with_capacity(bindings.len());
@@ -577,6 +596,7 @@ impl SecretRotationService {
                 views
                     .iter()
                     .map(|v| v.environment.railway_environment_id.clone())
+                    .chain([source_env.clone()])
                     .collect(),
             )
             .await;
@@ -654,10 +674,32 @@ impl SecretRotationService {
         let now = self.clock.now();
         let ttl = chrono::Duration::from_std(self.config.plan_ttl)
             .map_err(|e| AppError::Internal(e.to_string()))?;
+        let plan_source = match (&source.target, kind) {
+            (
+                SourceTarget::Custom {
+                    railway_service_id,
+                    service_name,
+                    variable_name,
+                    ..
+                },
+                RotationKind::Rotate,
+            ) => {
+                let (state, not_found) = Self::state_of(&reads, &source_env, railway_service_id)
+                    .unwrap_or((ObservedState::Unknown, false));
+                Some(PlanSource {
+                    service_name: service_name.clone(),
+                    variable_name: variable_name.clone(),
+                    current_state: state,
+                    redeploy: redeploy_decision(state, not_found),
+                })
+            }
+            _ => None,
+        };
         let plan = SecretPlan {
             id: SecretPlanId::new(),
             source_id,
             kind,
+            source: plan_source,
             bindings: entries,
             warnings,
             created_at: now,
@@ -698,7 +740,36 @@ impl SecretRotationService {
             started_at: None,
             finished_at: None,
         };
-        let mut items = Vec::with_capacity(bindings.len());
+        let mut items = Vec::with_capacity(bindings.len() + 1);
+        // Fonte personalizada: a própria variável de origem é o primeiro item, gravado
+        // no reset e redeployado como os consumidores.
+        if let SourceTarget::Custom {
+            railway_service_id,
+            service_name,
+            variable_name,
+            ..
+        } = &source.target
+        {
+            items.push(SecretRotationItem {
+                id: SecretRotationItemId::new(),
+                rotation_id: rotation.id,
+                binding_id: None,
+                service_instance_id: None,
+                project_name: rotation.project_name.clone(),
+                service_name: service_name.clone(),
+                environment_name: rotation.environment_name.clone(),
+                railway_project_id: rotation.railway_project_id.clone(),
+                railway_service_id: railway_service_id.clone(),
+                railway_environment_id: rotation.railway_environment_id.clone(),
+                variable_name: variable_name.clone(),
+                mode: BindingMode::Value,
+                field: Some(SecretField::Secret),
+                template: None,
+                write_result: StepResult::Pending,
+                redeploy_result: StepResult::Pending,
+                error_message: None,
+            });
+        }
         for b in bindings {
             let view = self.instance(&b.spec).await?;
             items.push(SecretRotationItem {
@@ -971,6 +1042,25 @@ impl SecretRotationService {
                         .insert(SecretField::SecretAccessKey, keys.secret_access_key);
                 }
             }
+            SourceTarget::Custom {
+                railway_service_id,
+                variable_name,
+                ..
+            } => {
+                let vars = self
+                    .railway
+                    .service_variables(
+                        &cred.token,
+                        &rotation.railway_project_id,
+                        &rotation.railway_environment_id,
+                        railway_service_id,
+                        false,
+                    )
+                    .await?;
+                if let Some(value) = vars.get(variable_name) {
+                    material.0.insert(SecretField::Secret, value.clone());
+                }
+            }
         }
         Ok(material)
     }
@@ -1020,6 +1110,7 @@ impl SecretRotationService {
     ) -> Result<Material, String> {
         let project = &rotation.railway_project_id;
         let env = &rotation.railway_environment_id;
+        let mut generated: Option<SecretValue> = None;
         let result = match &rotation.target {
             SourceTarget::Database {
                 railway_service_id,
@@ -1057,6 +1148,27 @@ impl SecretRotationService {
                         (SecretField::SecretAccessKey, keys.secret_access_key),
                     ]))
                 }),
+            // Personalizada: o valor é gerado aqui e gravado na variável de origem.
+            SourceTarget::Custom {
+                railway_service_id,
+                variable_name,
+                generator,
+                ..
+            } => {
+                let value = SecretValue::new(generator.generate(|n| rand::random_range(0..n)));
+                generated = Some(value.clone());
+                self.railway
+                    .upsert_variable(
+                        &cred.token,
+                        project,
+                        env,
+                        railway_service_id,
+                        variable_name,
+                        &value,
+                    )
+                    .await
+                    .map(|()| Material(HashMap::from([(SecretField::Secret, value)])))
+            }
         };
         match result {
             Ok(material) => Ok(material),
@@ -1064,20 +1176,30 @@ impl SecretRotationService {
                 let key = match rotation.target {
                     SourceTarget::Database { .. } => SecretField::Password,
                     SourceTarget::Bucket { .. } => SecretField::AccessKeyId,
+                    SourceTarget::Custom { .. } => SecretField::Secret,
                 };
                 let current = self
                     .read_secret(cred, rotation)
                     .await
                     .map_err(|e| format!("resultado incerto ({op}) e leitura falhou: {e}"))?;
-                match (old.get(key), current.get(key)) {
-                    (Some(before), Some(now)) if before != now => Ok(current),
-                    _ => Err(format!(
+                let changed = match (&generated, old.get(key), current.get(key)) {
+                    // Valor gerado aqui: confere se é o que está gravado.
+                    (Some(value), _, Some(now)) => value.expose() == now,
+                    (None, Some(before), Some(now)) => before != now,
+                    _ => false,
+                };
+                match changed {
+                    true => Ok(current),
+                    false => Err(format!(
                         "resultado incerto: o Railway não respondeu a tempo à {op} e a troca \
                          não foi constatada"
                     )),
                 }
             }
-            Err(err) => Err(railway_message(&err)),
+            Err(err) => Err(redact(
+                &railway_message(&err),
+                generated.as_ref().map(SecretValue::expose),
+            )),
         }
     }
 
@@ -1171,6 +1293,19 @@ impl SecretRotationService {
             }
         };
         sensitive.add(new.values());
+
+        // Item da variável de origem (fonte personalizada): já gravado no reset; na
+        // reaplicação a origem não muda.
+        for item in items.iter_mut().filter(|i| i.binding_id.is_none()) {
+            if rotation.kind == RotationKind::Rotate {
+                item.write_result = StepResult::Succeeded;
+            } else {
+                item.write_result = StepResult::Skipped;
+                item.redeploy_result = StepResult::Skipped;
+                item.error_message = Some(SOURCE_UNCHANGED.into());
+            }
+            self.rotations.update_item(item).await?;
+        }
 
         // 4. Gravação das variáveis, uma a uma, sem deploy automático.
         for item in items.iter_mut() {

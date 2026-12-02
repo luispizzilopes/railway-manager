@@ -2004,3 +2004,49 @@ async fn rotacao_de_segredo_pela_api_sem_expor_valores() {
         .await;
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn fonte_personalizada_pela_api() {
+    let app = app().await;
+    app.with_credential().await;
+    let project = app.seed().await;
+    let body = json!({
+        "project_id": project,
+        "railway_environment_id": rid::<String>(10),
+        "kind": "custom",
+        "railway_service_id": rid::<String>(20),
+        "variable_name": "JWT_SECRET",
+        "secret_length": 64,
+        "secret_charset": "hex",
+    });
+    let created = app.post("/api/secret-sources", body).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    assert_eq!(created.json["target"]["kind"], "custom");
+    assert_eq!(created.json["target"]["service_name"], "api");
+    assert_eq!(created.json["target"]["generator"]["length"], 64);
+    let id = created.json["id"].as_str().unwrap();
+    let patched = app
+        .call(
+            "PATCH",
+            &format!("/api/secret-sources/{id}"),
+            Some(json!({ "secret_length": 24 })),
+        )
+        .await;
+    assert_eq!(patched.status, StatusCode::OK, "{}", patched.text);
+    assert_eq!(patched.json["target"]["generator"]["length"], 24);
+    assert_eq!(patched.json["target"]["generator"]["charset"], "hex");
+    let too_short = app
+        .post(
+            "/api/secret-sources",
+            json!({ "project_id": project, "railway_environment_id": rid::<String>(10),
+                    "kind": "custom", "railway_service_id": rid::<String>(21),
+                    "variable_name": "X", "secret_length": 4 }),
+        )
+        .await;
+    assert_eq!(
+        too_short.status,
+        StatusCode::BAD_REQUEST,
+        "{}",
+        too_short.text
+    );
+}

@@ -5,22 +5,35 @@ CREATE TABLE secret_sources (
     id                     TEXT PRIMARY KEY NOT NULL,
     project_id             TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
     environment_id         TEXT NOT NULL REFERENCES environments (id) ON DELETE CASCADE,
-    kind                   TEXT NOT NULL CHECK (kind IN ('database', 'bucket')),
+    kind                   TEXT NOT NULL CHECK (kind IN ('database', 'bucket', 'custom')),
     engine                 TEXT CHECK (engine IN ('postgres', 'mysql', 'redis', 'mongo')),
     railway_service_id     TEXT,
     railway_bucket_id      TEXT,
+    -- Fonte personalizada: variável do serviço e gerador do novo valor.
+    service_name           TEXT,
+    variable_name          TEXT,
+    secret_length          INTEGER CHECK (secret_length BETWEEN 16 AND 256),
+    secret_charset         TEXT CHECK (secret_charset IN ('alphanumeric', 'hex')),
     display_name           TEXT NOT NULL,
     schedule_interval_days INTEGER CHECK (schedule_interval_days BETWEEN 1 AND 365),
     schedule_enabled       INTEGER NOT NULL DEFAULT 0,
     next_rotation_at       TEXT,
     created_at             TEXT NOT NULL,
     updated_at             TEXT NOT NULL,
-    UNIQUE (environment_id, railway_service_id),
     UNIQUE (environment_id, railway_bucket_id),
-    CHECK ((kind = 'database') = (railway_service_id IS NOT NULL AND engine IS NOT NULL)),
+    CHECK ((kind = 'database') = (engine IS NOT NULL)),
     CHECK ((kind = 'bucket') = (railway_bucket_id IS NOT NULL)),
+    CHECK ((kind = 'bucket') = (railway_service_id IS NULL)),
+    CHECK ((kind = 'custom') = (variable_name IS NOT NULL)),
+    CHECK ((kind = 'custom') = (service_name IS NOT NULL AND secret_length IS NOT NULL
+                                AND secret_charset IS NOT NULL)),
     CHECK (schedule_enabled = 0 OR schedule_interval_days IS NOT NULL)
 );
+
+-- Um banco é fonte uma vez por ambiente; um serviço pode ter várias variáveis personalizadas.
+CREATE UNIQUE INDEX secret_sources_service
+    ON secret_sources (environment_id, railway_service_id, COALESCE(variable_name, ''))
+    WHERE railway_service_id IS NOT NULL;
 
 CREATE INDEX secret_sources_due ON secret_sources (schedule_enabled, next_rotation_at);
 
@@ -30,7 +43,8 @@ CREATE TABLE secret_bindings (
     service_instance_id TEXT NOT NULL REFERENCES service_instances (id) ON DELETE CASCADE,
     variable_name       TEXT NOT NULL,
     mode                TEXT NOT NULL CHECK (mode IN ('value', 'template', 'replace')),
-    field               TEXT CHECK (field IN ('password', 'access_key_id', 'secret_access_key')),
+    field               TEXT CHECK (field IN ('password', 'access_key_id', 'secret_access_key',
+                                          'secret')),
     template            TEXT,
     UNIQUE (source_id, service_instance_id, variable_name),
     CHECK ((mode = 'template') = (template IS NOT NULL)),
@@ -54,10 +68,14 @@ CREATE TABLE secret_rotations (
     environment_name       TEXT NOT NULL,
     railway_project_id     TEXT NOT NULL,
     railway_environment_id TEXT NOT NULL,
-    source_kind            TEXT NOT NULL CHECK (source_kind IN ('database', 'bucket')),
+    source_kind            TEXT NOT NULL CHECK (source_kind IN ('database', 'bucket', 'custom')),
     engine                 TEXT,
     railway_service_id     TEXT,
     railway_bucket_id      TEXT,
+    service_name           TEXT,
+    variable_name          TEXT,
+    secret_length          INTEGER,
+    secret_charset         TEXT,
     kind                   TEXT NOT NULL CHECK (kind IN ('rotate', 'reapply')),
     trigger                TEXT NOT NULL CHECK (trigger IN ('manual', 'schedule')),
     requested_by           TEXT NOT NULL,

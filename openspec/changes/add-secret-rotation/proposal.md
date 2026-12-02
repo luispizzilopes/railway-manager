@@ -4,7 +4,7 @@ Hoje, trocar a senha de um banco (Postgres, MySQL, Redis, MongoDB) ou as chaves 
 
 ## What Changes
 
-- Nova **fonte de segredo**: um banco (serviço Railway de Postgres, MySQL, Redis ou MongoDB em um ambiente) ou um bucket (bucket Railway em um ambiente) de um projeto gerenciado, cujo segredo pode ser rotacionado pela ferramenta.
+- Nova **fonte de segredo**: um banco (serviço Railway de Postgres, MySQL, Redis ou MongoDB em um ambiente), um bucket (bucket Railway em um ambiente) ou uma **fonte personalizada** (uma variável de qualquer serviço, como `JWT_SECRET`, com valor gerado pela ferramenta) de um projeto gerenciado.
 - Novos **vínculos** configuráveis por fonte: cada vínculo aponta um campo do segredo (`password`, `access_key_id`, `secret_access_key`) para uma variável de ambiente de uma instância de serviço consumidora, em um de três modos:
   - `value` — a variável recebe exatamente o novo segredo;
   - `template` — a variável recebe um template com placeholders (ex.: `Host=kerdos-db.railway.internal;Password={{password}}`);

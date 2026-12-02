@@ -40,6 +40,7 @@ import type {
   RotationDetail,
   RotationKind,
   SecretBinding,
+  SecretCharset,
   SecretPlan,
   SecretRotation,
   SecretSource,
@@ -128,7 +129,12 @@ export const api = {
   createSecretSource: (input: NewSecretSource) => post<SecretSource>('/api/secret-sources', input),
   updateSecretSource: (
     id: Uuid,
-    input: { display_name?: string; schedule?: { interval_days: number; enabled: boolean } | null },
+    input: {
+      display_name?: string
+      schedule?: { interval_days: number; enabled: boolean } | null
+      secret_length?: number
+      secret_charset?: SecretCharset
+    },
   ) => request<SecretSource>('PATCH', `/api/secret-sources/${id}`, input),
   removeSecretSource: (id: Uuid) => request<void>('DELETE', `/api/secret-sources/${id}`),
   addSecretBinding: (source: Uuid, input: BindingSpecInput) =>

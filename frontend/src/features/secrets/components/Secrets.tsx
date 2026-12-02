@@ -11,6 +11,7 @@ import type {
   DatabaseEngine,
   EnvironmentCandidates,
   RotationStatus,
+  SecretCharset,
   SecretRotation,
   SourceSummary,
   SourceTarget,
@@ -24,13 +25,20 @@ import { Table } from '@/shared/ui/Table/Table'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { formatDateTime, relativeTime } from '@/shared/lib/format'
 import { useSession } from '@/features/auth/lib/session'
+import { LENGTH_DEFAULT, LENGTH_MAX, LENGTH_MIN, validLength, validVariableName } from '@/features/secrets/lib/secrets'
 
 const ENGINES: DatabaseEngine[] = ['postgres', 'mysql', 'redis', 'mongo']
 
-/** "Banco Postgres" ou "Bucket". */
+/** "Banco Postgres", "Bucket" ou "Personalizada · JWT_SECRET". */
 export function TargetLabel({ target }: { target: SourceTarget }) {
   const { t } = useTranslation('secrets')
-  return <>{target.kind === 'database' ? t('kind.databaseEngine', { engine: t(`engine.${target.engine}`) }) : t('kind.bucket')}</>
+  const label =
+    target.kind === 'database'
+      ? t('kind.databaseEngine', { engine: t(`engine.${target.engine}`) })
+      : target.kind === 'custom'
+        ? t('kind.customVariable', { variable: target.variable_name })
+        : t('kind.bucket')
+  return <>{label}</>
 }
 
 export function StatusChip({ status }: { status: RotationStatus | StepResult }) {
@@ -70,6 +78,9 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
   const [target, setTarget] = useState('')
   const [engine, setEngine] = useState<DatabaseEngine | ''>('')
   const [name, setName] = useState('')
+  const [variable, setVariable] = useState('')
+  const [length, setLength] = useState(String(LENGTH_DEFAULT))
+  const [charset, setCharset] = useState<SecretCharset>('alphanumeric')
 
   const environment: EnvironmentCandidates | undefined = candidates.data?.find((e) => e.railway_environment_id === env)
   const create = useFeedbackMutation({
@@ -79,7 +90,11 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
         railway_environment_id: env,
         display_name: name.trim() || null,
         kind,
-        ...(kind === 'database' ? { railway_service_id: target, engine: engine || undefined } : { railway_bucket_id: target }),
+        ...(kind === 'database'
+          ? { railway_service_id: target, engine: engine || undefined }
+          : kind === 'custom'
+            ? { railway_service_id: target, variable_name: variable.trim(), secret_length: Number(length), secret_charset: charset }
+            : { railway_bucket_id: target }),
       }),
     success: t('create.done'),
     invalidate: [['secret-sources']],
@@ -97,7 +112,9 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
     create.mutate()
   }
 
-  const ready = env && target && (kind === 'bucket' || engine)
+  const variableInvalid = variable.length > 0 && !validVariableName(variable)
+  const customReady = validVariableName(variable) && validLength(length)
+  const ready = env && target && (kind === 'bucket' || (kind === 'database' ? engine : customReady))
   return (
     <form className="stack" onSubmit={submit} aria-label={t('create.label')}>
       <ErrorState error={candidates.error} onRetry={() => void candidates.refetch()} retrying={candidates.isFetching} />
@@ -133,13 +150,37 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
             options={[
               { value: 'database', label: t('kind.database') },
               { value: 'bucket', label: t('kind.bucket') },
+              { value: 'custom', label: t('kind.custom') },
             ]}
             onChange={(k) => {
               setKind(k)
               setTarget('')
             }}
           />
-          {kind === 'database' ? (
+          <p className="subtle">{t(`kindHint.${kind}`)}</p>
+          {kind === 'custom' && (
+            <>
+              <Field label={t('create.customService')}>
+                {(p) => (
+                  <Select {...p} value={target} onChange={(e) => setTarget(e.target.value)} required>
+                    <option value="">{t('create.choose')}</option>
+                    {environment.databases.map((d) => (
+                      <option key={d.railway_service_id} value={d.railway_service_id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field label={t('create.variable')} hint={t('create.variableHint')} error={variableInvalid ? t('binding.variableInvalid') : undefined}>
+                {(p) => (
+                  <Input {...p} className="mono" value={variable} autoComplete="off" spellCheck={false} onChange={(e) => setVariable(e.target.value)} required />
+                )}
+              </Field>
+              <GeneratorFields length={length} charset={charset} onLength={setLength} onCharset={setCharset} />
+            </>
+          )}
+          {kind === 'custom' ? null : kind === 'database' ? (
             <>
               <Field label={t('create.service')} hint={t('create.serviceHint')}>
                 {(p) => (
@@ -195,6 +236,43 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
         </Button>
       </div>
     </form>
+  )
+}
+
+/** Tamanho e alfabeto do valor gerado (fontes personalizadas). */
+export function GeneratorFields({
+  length,
+  charset,
+  onLength,
+  onCharset,
+}: {
+  length: string
+  charset: SecretCharset
+  onLength: (value: string) => void
+  onCharset: (value: SecretCharset) => void
+}) {
+  const { t } = useTranslation('secrets')
+  return (
+    <div className="row secret-generator">
+      <Field
+        label={t('generator.length')}
+        hint={t('generator.lengthHint', { min: LENGTH_MIN, max: LENGTH_MAX })}
+        error={validLength(length) ? undefined : t('generator.lengthInvalid', { min: LENGTH_MIN, max: LENGTH_MAX })}
+      >
+        {(p) => <Input {...p} type="number" min={LENGTH_MIN} max={LENGTH_MAX} value={length} onChange={(e) => onLength(e.target.value)} />}
+      </Field>
+      <Field label={t('generator.charset')}>
+        {(p) => (
+          <Select {...p} value={charset} onChange={(e) => onCharset(e.target.value as SecretCharset)}>
+            {(['alphanumeric', 'hex'] as const).map((c) => (
+              <option key={c} value={c}>
+                {t(`charset.${c}`)}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+    </div>
   )
 }
 

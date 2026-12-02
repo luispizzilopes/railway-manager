@@ -67,6 +67,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "domain",
+ "rand",
  "secrecy",
  "serde",
  "thiserror 2.0.21",

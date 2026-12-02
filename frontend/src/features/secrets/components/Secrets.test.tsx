@@ -71,6 +71,7 @@ const plan: SecretPlan = {
   id: 'plan-1',
   source_id: 's-1',
   kind: 'rotate',
+  source: null,
   bindings: [
     {
       binding_id: 'b-1',
@@ -212,6 +213,72 @@ describe('tela Segredos', () => {
     mockFetch({ 'GET /api/session': sessionAs('admin', 'ana') })
     renderWithProviders(<Layout onLogout={() => undefined} />)
     expect(await screen.findByRole('link', { name: 'Segredos' })).toBeInTheDocument()
+  })
+})
+
+describe('fonte personalizada', () => {
+  const candidates = [
+    {
+      railway_environment_id: 'rw-env',
+      name: 'production',
+      databases: [{ railway_service_id: 'svc-api', name: 'Kerdos API', image: null, suggested_engine: null }],
+      buckets: [],
+    },
+  ]
+
+  it('cadastra uma variável de serviço com o gerador escolhido', async () => {
+    const calls = mockFetch({
+      'GET /api/projects/p-1': { project: { id: 'p-1', name: 'Kerdos', display_name: null } },
+      'GET /api/secret-sources': [],
+      'GET /api/projects/p-1/secret-candidates': candidates,
+      'POST /api/secret-sources': () => ({ status: 201, json: { ...summary(), id: 's-9' } }),
+    })
+    renderWithProviders(<ProjectSecrets />, { route: '/secrets/projects/p-1', path: '/secrets/projects/:projectId' })
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Nova fonte' }))[0])
+    const form = await screen.findByRole('form', { name: 'Cadastrar fonte de segredo' })
+    await userEvent.selectOptions(await within(form).findByLabelText('Ambiente'), 'rw-env')
+    await userEvent.click(within(form).getByRole('radio', { name: 'Personalizada' }))
+    await userEvent.selectOptions(within(form).getByLabelText('Serviço'), 'svc-api')
+    await userEvent.type(within(form).getByLabelText(/Variável com o segredo/), 'JWT_SECRET')
+    const length = within(form).getByLabelText(/^Tamanho/)
+    await userEvent.clear(length)
+    await userEvent.type(length, '8')
+    expect(within(form).getByRole('button', { name: 'Cadastrar' })).toBeDisabled()
+    await userEvent.clear(length)
+    await userEvent.type(length, '64')
+    await userEvent.selectOptions(within(form).getByLabelText('Caracteres'), 'hex')
+    await userEvent.click(within(form).getByRole('button', { name: 'Cadastrar' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/secret-sources')).toBe(true))
+    expect(calls.find((c) => c.method === 'POST' && c.url === '/api/secret-sources')?.body).toEqual({
+      project_id: 'p-1',
+      railway_environment_id: 'rw-env',
+      display_name: null,
+      kind: 'custom',
+      railway_service_id: 'svc-api',
+      variable_name: 'JWT_SECRET',
+      secret_length: 64,
+      secret_charset: 'hex',
+    })
+  })
+
+  it('o plano mostra o serviço de origem que recebe o novo valor', async () => {
+    const target = { kind: 'custom' as const, railway_service_id: 'svc-api', service_name: 'Kerdos API', variable_name: 'JWT_SECRET', generator: { length: 48, charset: 'alphanumeric' as const } }
+    mockFetch(
+      sourceRoutes({
+        'GET /api/secret-sources/s-1': detail({ target, display_name: 'Kerdos API · JWT_SECRET' }),
+        'POST /api/secret-sources/s-1/plan': {
+          ...plan,
+          source: { service_name: 'Kerdos API', variable_name: 'JWT_SECRET', current_state: 'running', redeploy: 'redeploy' },
+        },
+      }),
+    )
+    renderWithProviders(<SecretSource />, { route: '/secrets/s-1', path: '/secrets/:id' })
+    expect(await screen.findByText(/Personalizada · JWT_SECRET/)).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Geração do valor' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Rotacionar' }))
+    const origin = await screen.findByTestId('plan-source')
+    expect(within(origin).getByText('JWT_SECRET')).toBeInTheDocument()
+    expect(within(origin).getByText('Redeploy')).toBeInTheDocument()
   })
 })
 

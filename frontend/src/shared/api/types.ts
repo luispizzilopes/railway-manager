@@ -526,7 +526,13 @@ export interface CostReport {
 // ---------- Rotação de segredos ----------
 
 export type DatabaseEngine = 'postgres' | 'mysql' | 'redis' | 'mongo'
-export type SecretField = 'password' | 'access_key_id' | 'secret_access_key'
+export type SecretField = 'password' | 'access_key_id' | 'secret_access_key' | 'secret'
+export type SecretCharset = 'alphanumeric' | 'hex'
+
+export interface SecretGenerator {
+  length: number
+  charset: SecretCharset
+}
 export type BindingMode = 'value' | 'template' | 'replace'
 export type RotationKind = 'rotate' | 'reapply'
 export type RotationTrigger = 'manual' | 'schedule'
@@ -537,6 +543,7 @@ export type RedeployDecision = 'redeploy' | 'skip_not_running' | 'skip_unknown'
 export type SourceTarget =
   | { kind: 'database'; railway_service_id: Uuid; engine: DatabaseEngine }
   | { kind: 'bucket'; railway_bucket_id: Uuid }
+  | { kind: 'custom'; railway_service_id: Uuid; service_name: string; variable_name: string; generator: SecretGenerator }
 
 export interface RotationSchedule {
   interval_days: number
@@ -636,10 +643,19 @@ export interface PlanBinding {
   warning: string | null
 }
 
+export interface PlanSource {
+  service_name: string
+  variable_name: string
+  current_state: ObservedState
+  redeploy: RedeployDecision
+}
+
 export interface SecretPlan {
   id: Uuid
   source_id: Uuid
   kind: RotationKind
+  /** Só em rotações de fontes personalizadas: o serviço que recebe o novo valor. */
+  source: PlanSource | null
   bindings: PlanBinding[]
   warnings: string[]
   created_at: Iso
@@ -670,8 +686,11 @@ export interface NewSecretSource {
   project_id: Uuid
   railway_environment_id: Uuid
   display_name?: string | null
-  kind: 'database' | 'bucket'
+  kind: SourceTarget['kind']
   railway_service_id?: Uuid
   engine?: DatabaseEngine
   railway_bucket_id?: Uuid
+  variable_name?: string
+  secret_length?: number
+  secret_charset?: SecretCharset
 }

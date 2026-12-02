@@ -12,6 +12,7 @@ use chrono::{Duration, Utc};
 use common::*;
 use domain::ids::{ProjectId, SecretSourceId, ServiceInstanceId};
 use domain::secrets::*;
+use domain::secrets::{SecretCharset, SecretGenerator};
 use infrastructure::sqlite::SqliteSecretRotations;
 
 const DB_URL: &str = "postgres://postgres:senha-velha@kerdos-db.railway.internal:5432/railway";
@@ -965,4 +966,191 @@ async fn remover_fonte_preserva_historico() {
     let (kept, _) = h.secrets.get_rotation(rotation.id).await.unwrap();
     assert_eq!(kept.source_id, None);
     assert_eq!(kept.source_name, "Kerdos DB");
+}
+
+// ---------- fonte personalizada ----------
+
+async fn custom(
+    h: &Harness,
+    project: ProjectId,
+    service: u32,
+    var: &str,
+) -> Result<SecretSourceId, AppError> {
+    h.secrets
+        .create_source(NewSource {
+            project_id: project,
+            railway_environment_id: rid(10),
+            display_name: None,
+            target: SourceTarget::Custom {
+                railway_service_id: rid(service),
+                service_name: String::new(),
+                variable_name: var.into(),
+                generator: SecretGenerator::default(),
+            },
+        })
+        .await
+        .map(|s| s.id)
+}
+
+#[tokio::test]
+async fn fonte_personalizada_gera_grava_na_origem_e_propaga() {
+    let h = harness().await;
+    let p = kerdos(&h).await;
+    h.railway.with_variable(10, 21, "JWT_SECRET", "jwt-velho");
+    let src = custom(&h, p, 21, "JWT_SECRET").await.unwrap();
+    let detail = h.secrets.get(src).await.unwrap();
+    assert_eq!(
+        detail.summary.source.display_name,
+        "Kerdos API · JWT_SECRET"
+    );
+    let worker = instance(&h, p, "Kerdos Worker").await;
+    h.secrets
+        .add_binding(
+            src,
+            spec(
+                worker,
+                "AUTH_HEADER",
+                BindingMode::Template,
+                None,
+                Some("Bearer {{secret}}"),
+            ),
+        )
+        .await
+        .unwrap();
+
+    let plan = h.secrets.plan(src, RotationKind::Rotate).await.unwrap();
+    let origin = plan.source.as_ref().unwrap();
+    assert_eq!(origin.service_name, "Kerdos API");
+    assert_eq!(origin.redeploy, RedeployDecision::Redeploy);
+    let id = h.secrets.execute(plan.id, "ana").await.unwrap();
+    h.secrets.wait_idle().await;
+    let (rotation, items) = h.secrets.get_rotation(id).await.unwrap();
+    assert_eq!(rotation.status, RotationStatus::Succeeded, "{items:?}");
+
+    let new = h.railway.variable(10, 21, "JWT_SECRET").unwrap();
+    assert_ne!(new, "jwt-velho");
+    assert_eq!(new.len(), 48);
+    assert!(new.chars().all(|c| c.is_ascii_alphanumeric()), "{new}");
+    assert_eq!(
+        h.railway.variable(10, 22, "AUTH_HEADER").unwrap(),
+        format!("Bearer {new}")
+    );
+    // Origem: primeiro item, gravado e redeployado (em execução); worker parado não.
+    assert_eq!(items[0].binding_id, None);
+    assert_eq!(items[0].variable_name, "JWT_SECRET");
+    assert_eq!(items[0].write_result, StepResult::Succeeded);
+    assert_eq!(items[0].redeploy_result, StepResult::Succeeded);
+    assert_eq!(items[1].redeploy_result, StepResult::Skipped);
+    let mutations = h.railway.secret_mutations();
+    assert!(
+        mutations[0].starts_with("upsert_variable("),
+        "{mutations:?}"
+    );
+    assert!(mutations[0].ends_with(",JWT_SECRET)"), "{mutations:?}");
+    assert!(!mutations.iter().any(|m| m.starts_with("reset_")));
+    assert_eq!(
+        mutations
+            .iter()
+            .filter(|m| m.starts_with("redeploy_service_instance"))
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn fonte_personalizada_varias_variaveis_no_mesmo_servico() {
+    let h = harness().await;
+    let p = kerdos(&h).await;
+    custom(&h, p, 21, "JWT_SECRET").await.unwrap();
+    custom(&h, p, 21, "API_KEY").await.unwrap();
+    let dup = custom(&h, p, 21, "JWT_SECRET").await.unwrap_err();
+    assert!(matches!(dup, AppError::Conflict(_)), "{dup:?}");
+    // O banco no mesmo serviço não conflita com variáveis personalizadas dele.
+    custom(&h, p, 20, "EXTRA").await.unwrap();
+    database(&h, p).await;
+    let bad = custom(&h, p, 21, "1INVALIDA").await.unwrap_err();
+    assert!(matches!(bad, AppError::Validation(_)), "{bad:?}");
+}
+
+#[tokio::test]
+async fn fonte_personalizada_gerador_configuravel_e_reaplicacao() {
+    let h = harness().await;
+    let p = kerdos(&h).await;
+    let src = custom(&h, p, 21, "JWT_SECRET").await.unwrap();
+    h.secrets
+        .update_source(
+            src,
+            SourceChanges {
+                generator: Some(SecretGenerator {
+                    length: 16,
+                    charset: SecretCharset::Hex,
+                }),
+                ..SourceChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+    let worker = instance(&h, p, "Kerdos Worker").await;
+    h.secrets
+        .add_binding(
+            src,
+            spec(
+                worker,
+                "K",
+                BindingMode::Value,
+                Some(SecretField::Secret),
+                None,
+            ),
+        )
+        .await
+        .unwrap();
+    rotate(&h, src, RotationKind::Rotate).await;
+    let new = h.railway.variable(10, 21, "JWT_SECRET").unwrap();
+    assert_eq!(new.len(), 16);
+    assert!(new.chars().all(|c| c.is_ascii_hexdigit()), "{new}");
+
+    h.railway.with_variable(10, 22, "K", "desatualizado");
+    let upserts = |h: &Harness| {
+        h.railway
+            .secret_mutations()
+            .iter()
+            .filter(|m| m.ends_with(",JWT_SECRET)"))
+            .count()
+    };
+    let before = upserts(&h);
+    let (again, items) = rotate(&h, src, RotationKind::Reapply).await;
+    assert_eq!(again.status, RotationStatus::Succeeded, "{items:?}");
+    assert_eq!(upserts(&h), before, "origem não é regravada na reaplicação");
+    assert_eq!(items[0].write_result, StepResult::Skipped);
+    assert_eq!(h.railway.variable(10, 22, "K").unwrap(), new);
+}
+
+#[tokio::test]
+async fn fonte_personalizada_resultado_incerto_sem_gravacao_falha() {
+    let h = harness().await;
+    let p = kerdos(&h).await;
+    let src = custom(&h, p, 21, "JWT_SECRET").await.unwrap();
+    let worker = instance(&h, p, "Kerdos Worker").await;
+    h.secrets
+        .add_binding(
+            src,
+            spec(
+                worker,
+                "K",
+                BindingMode::Value,
+                Some(SecretField::Secret),
+                None,
+            ),
+        )
+        .await
+        .unwrap();
+    h.railway.fail_next(
+        "upsert_variable",
+        RailwayError::Uncertain("variableUpsert".into()),
+    );
+    let (rotation, items) = rotate(&h, src, RotationKind::Rotate).await;
+    assert_eq!(rotation.status, RotationStatus::Failed);
+    assert!(rotation.error_message.unwrap().contains("incerto"));
+    assert_eq!(h.railway.variable(10, 22, "K"), None);
+    assert!(items.iter().all(|i| i.write_result == StepResult::Failed));
 }

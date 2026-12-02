@@ -32,6 +32,11 @@ Restrições do projeto que moldam a solução: camadas do ADR-001 (`domain` →
 - **Alternativa descartada**: conectar pelo TCP proxy público e executar `ALTER USER` — exige drivers por motor, proxy público aberto e duplica o que o Railway já faz.
 - O `databaseType` é enviado como string; o mapeamento motor → valor (`postgres`, `mysql`, `redis`, `mongo`) fica em uma função do `domain` e é verificado na tarefa de spike (ver Open Questions).
 
+### 1b. Fonte personalizada: valor gerado aqui e gravado na origem
+Para segredos que não são de banco nem bucket (`JWT_SECRET`, chaves de API), a fonte `custom` aponta uma variável de um serviço. O "reset" é: gerar o valor (`rand`, CSPRNG da thread, alfabeto e tamanho configuráveis por fonte) e gravá-lo com `variableUpsert(skipDeploys: true)` na variável de origem. A origem vira o primeiro item da rotação (`binding_id` nulo) e passa pelo redeploy como os consumidores; o plano a mostra em `source`. Em resultado incerto, só segue se o valor lido for o gerado. Na reaplicação, a origem não é regravada.
+- **Alternativa**: pedir o novo valor ao usuário — faria um segredo trafegar pela interface e exigiria entrada mascarada; fica fora por ora.
+- Unicidade: banco/bucket uma vez por ambiente; `custom` uma vez por variável do serviço (índice único em `(ambiente, serviço, COALESCE(variável, ''))`).
+
 ### 2. Modelo de dados (migration nova)
 ```
 secret_sources(id, project_id → projects ON DELETE CASCADE, environment_id → environments,
