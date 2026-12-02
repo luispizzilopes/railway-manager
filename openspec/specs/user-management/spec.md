@@ -37,9 +37,9 @@ O sistema MUST armazenar a senha de cada usuário comum apenas como hash argon2 
 
 ### Requirement: Matriz de permissões por papel
 O sistema SHALL aplicar no backend, em toda rota protegida, as permissões abaixo; cada papel inclui as permissões do anterior, e o master tem todas:
-- `viewer`: somente consultas (dashboard, projetos, serviços, agendas, histórico e logs).
-- `operator`: além de `viewer`, planejar e executar operações de ligar/desligar, atualizar o dashboard, sincronizar projetos, pausar e retomar agendas, criar e cancelar ações agendadas pontuais.
-- `admin`: além de `operator`, criar, editar e remover projetos, instâncias, serviços e agendas, e gerenciar o token da Railway.
+- `viewer`: somente consultas (dashboard, projetos, serviços, agendas, histórico, logs e custos).
+- `operator`: além de `viewer`, planejar e executar operações de ligar/desligar, atualizar o dashboard, forçar a atualização dos custos, sincronizar projetos, pausar e retomar agendas, criar e cancelar ações agendadas pontuais.
+- `admin`: além de `operator`, criar, editar e remover projetos, instâncias, serviços e agendas, gerenciar o token da Railway, e consultar, configurar e executar a rotação de segredos (fontes, vínculos, agenda de rotação, plano, rotação, reaplicação e histórico de rotações).
 - master: além de `admin`, gerenciar usuários.
 
 Quando o papel não basta, o sistema MUST responder `403` sem executar a ação.
@@ -55,6 +55,22 @@ Quando o papel não basta, o sistema MUST responder `403` sem executar a ação.
 #### Scenario: Admin gerencia projetos
 - **WHEN** um `admin` cria um projeto
 - **THEN** o sistema aceita a requisição
+
+#### Scenario: Viewer consulta custos
+- **WHEN** um `viewer` chama `GET /api/costs`
+- **THEN** o sistema responde com os custos, servidos do cache quando disponível
+
+#### Scenario: Viewer força atualização de custos
+- **WHEN** um `viewer` chama `POST /api/costs/refresh`
+- **THEN** o sistema responde `403` e nenhuma chamada ao Railway é feita
+
+#### Scenario: Operator tenta rotacionar segredo
+- **WHEN** um `operator` chama qualquer rota de fontes de segredo ou de rotação, inclusive consultas
+- **THEN** o sistema responde `403` e nenhuma chamada ao Railway é feita
+
+#### Scenario: Admin rotaciona segredo
+- **WHEN** um `admin` confirma o plano de rotação de uma fonte
+- **THEN** o sistema aceita a requisição e inicia a rotação
 
 ### Requirement: Efeito imediato de mudanças
 Alterar o papel, desativar, redefinir a senha ou remover um usuário MUST ter efeito nas requisições seguintes: papel novo vale de imediato e as sessões de um usuário desativado, removido ou com senha redefinida MUST deixar de ser aceitas.

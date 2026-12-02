@@ -51,7 +51,7 @@ Comandos que agem sobre instâncias SHALL aceitar um ou mais seletores, resolvid
 - **THEN** o comando falha com "nenhum projeto 'loj' — semelhantes: loja, loja-admin" e nada é executado
 
 ### Requirement: Cobertura das funções da interface
-O console SHALL oferecer comandos para todas as ações disponíveis na interface gráfica: encerrar a sessão (`logout`); ver, cadastrar ou substituir e remover a credencial (`credential show|set|rm`); ver a visão geral e os estados com indicadores e alertas (`status`) e atualizar os estados (`refresh`); descobrir, importar, cadastrar, ver, editar, sincronizar e remover projetos (`project discover|import|add|show|edit|sync|rm`, e `project list`); listar, descobrir, importar, associar e remover instâncias e remover serviços (`instance list|discover|import|add|rm`, `service rm`); ligar e desligar (`start`, `stop`); ver operações recentes e acompanhar uma operação (`ops`, `op <id>`); consultar o histórico com todos os filtros da tela (`history`); e listar, ver, criar, editar, pausar, retomar e excluir agendas e ver suas execuções (`schedule list|show|create|edit|pause|resume|rm|runs`). Ações destrutivas (remover projeto, instância, serviço, agenda ou credencial) MUST pedir confirmação, dispensável com `-y`. O comando `open <página|projeto>` SHALL navegar para a tela correspondente da interface.
+O console SHALL oferecer comandos para todas as ações disponíveis na interface gráfica: encerrar a sessão (`logout`); ver, cadastrar ou substituir e remover a credencial (`credential show|set|rm`); ver a visão geral e os estados com indicadores e alertas (`status`) e atualizar os estados (`refresh`); descobrir, importar, cadastrar, ver, editar, sincronizar e remover projetos (`project discover|import|add|show|edit|sync|rm`, e `project list`); listar, descobrir, importar, associar e remover instâncias e remover serviços (`instance list|discover|import|add|rm`, `service rm`); ligar e desligar (`start`, `stop`); ver operações recentes e acompanhar uma operação (`ops`, `op <id>`); consultar o histórico com todos os filtros da tela (`history`); listar, ver, criar, editar, pausar, retomar e excluir agendas e ver suas execuções (`schedule list|show|create|edit|pause|resume|rm|runs`); ver os custos do ciclo, por projeto e por serviço, e forçar a releitura (`cost [projeto] [--refresh]`); e listar, ver, cadastrar, editar e remover fontes de segredo, vincular e desvincular variáveis, rotacionar uma fonte ou todas as de um projeto, reaplicar, configurar a rotação automática e ver o histórico (`secret list|show|add|edit|rm|bind|unbind|rotate|reapply|schedule|history`), sem nunca receber ou exibir valores de segredo. Ações destrutivas (remover projeto, instância, serviço, agenda, credencial, fonte de segredo ou vínculo, e rotacionar ou reaplicar segredos) MUST pedir confirmação, dispensável com `-y`. O comando `open <página|projeto>` SHALL navegar para a tela correspondente da interface.
 
 #### Scenario: Importar todos os projetos descobertos
 - **WHEN** o administrador executa `project import --all`
@@ -64,6 +64,14 @@ O console SHALL oferecer comandos para todas as ações disponíveis na interfac
 #### Scenario: Remoção pede confirmação
 - **WHEN** o administrador executa `project rm blog` sem `-y`
 - **THEN** o console mostra o que será removido (instâncias e agendas) e só remove após a resposta `s`
+
+#### Scenario: Rotacionar todas as fontes de um projeto pelo console
+- **WHEN** o administrador executa `secret rotate --project kerdos`
+- **THEN** o console mostra o plano de cada fonte, pede uma confirmação para o conjunto e acompanha cada rotação até o fim
+
+#### Scenario: Custos de um projeto pelo console
+- **WHEN** o usuário executa `cost loja`
+- **THEN** o console mostra o período do ciclo e o custo acumulado de cada serviço do projeto
 
 ### Requirement: Ligar e desligar com plano e confirmação
 Os comandos `start` e `stop` SHALL resolver os seletores, gerar um plano no backend e exibir cada instância com projeto, serviço, ambiente, estado atual e ação prevista (incluindo motivos de `will_skip`), além do total por ação. Sem `-y`, o console MUST pedir confirmação (`s`/`N`, padrão não) antes de executar. Com `--dry-run`, o console SHALL exibir o plano e MUST NOT executar. Se o plano não tiver nenhuma ação a executar, o console SHALL informar e não pedir confirmação. Se o plano expirar antes da confirmação, o console MUST informar e permitir gerar um novo plano repetindo o comando.
