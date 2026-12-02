@@ -300,17 +300,33 @@ function RotationProgress({ id, onReapply }: { id: string; onReapply: () => void
     refetchInterval: (q) => (q.state.data?.done ? false : 1000),
   })
   const data = rotation.data
-  if (!data) return <Skeleton lines={2} label={t('progress.running')} />
+  if (!data) {
+    return (
+      <section className="card">
+        <div className="card-body">
+          <Skeleton lines={2} label={t('progress.running')} />
+        </div>
+      </section>
+    )
+  }
   const failed = data.rotation.status === 'partially_failed' || data.rotation.status === 'failed' || data.rotation.status === 'interrupted'
   return (
-    <section className="card stack" aria-label={t('progress.label')} data-testid="rotation-progress">
-      <div className="row">
-        <strong>{data.done ? t('progress.done') : t('progress.running')}</strong>
+    <section className="card" aria-label={t('progress.label')} data-testid="rotation-progress">
+      <div className="card-head">
+        <h3>{data.done ? t('progress.done') : t('progress.running')}</h3>
         <StatusChip status={data.rotation.status} />
+        <span className="spacer" />
+        {data.done && failed && (
+          <Button size="sm" onClick={onReapply}>
+            {t('actions.reapply')}
+          </Button>
+        )}
       </div>
       {data.rotation.error_message && (
-        <div className="alert alert-danger" role="alert">
-          <span>{data.rotation.error_message}</span>
+        <div className="card-body">
+          <div className="alert alert-danger" role="alert">
+            <span>{data.rotation.error_message}</span>
+          </div>
         </div>
       )}
       {data.items.length > 0 && (
@@ -342,11 +358,6 @@ function RotationProgress({ id, onReapply }: { id: string; onReapply: () => void
           </tbody>
         </Table>
       )}
-      {data.done && failed && (
-        <div className="row">
-          <Button onClick={onReapply}>{t('actions.reapply')}</Button>
-        </div>
-      )}
     </section>
   )
 }
@@ -354,9 +365,19 @@ function RotationProgress({ id, onReapply }: { id: string; onReapply: () => void
 function History({ source }: { source: string }) {
   const { t } = useTranslation('secrets')
   const history = useQuery({ queryKey: ['secret-rotations', source], queryFn: () => api.secretRotations(source) })
-  if (history.error) return <ErrorState error={history.error} onRetry={() => void history.refetch()} />
-  if (!history.data) return <Skeleton lines={2} />
-  if (history.data.items.length === 0) return <p className="muted">{t('history.empty')}</p>
+  if (!history.data || history.data.items.length === 0) {
+    return (
+      <div className="card-body">
+        {history.error ? (
+          <ErrorState error={history.error} onRetry={() => void history.refetch()} />
+        ) : history.data ? (
+          <p className="muted">{t('history.empty')}</p>
+        ) : (
+          <Skeleton lines={2} />
+        )}
+      </div>
+    )
+  }
   return (
     <Table label={t('history.label')}>
       <thead>
@@ -411,7 +432,7 @@ export function SecretSource() {
     success: () => (removing === 'source' ? t('actions.removed') : t('binding.removed')),
     invalidate: [['secret-sources'], ['secret-source', id]],
     onSuccess: () => {
-      if (removing === 'source') navigate('/secrets')
+      if (removing === 'source') navigate(`/secrets/projects/${s?.project_id ?? ''}`)
       setRemoving(null)
     },
   })
@@ -425,12 +446,9 @@ export function SecretSource() {
     <>
       <div className="page-head">
         <div>
-          <p className="subtle">
-            <Link to="/secrets">{t('title')}</Link>
-          </p>
           <h1>{s.display_name}</h1>
           <p className="muted">
-            <TargetLabel target={s.target} /> · {s.project_name} · {s.environment_name}
+            <TargetLabel target={s.target} /> · <Link to={`/secrets/projects/${s.project_id}`}>{s.project_name}</Link> · {s.environment_name}
           </p>
         </div>
         <div className="row">
@@ -449,15 +467,18 @@ export function SecretSource() {
       <div className="stack">
         {rotation && <RotationProgress key={rotation} id={rotation} onReapply={() => planMutation.mutate('reapply')} />}
 
-        <section className="card stack" aria-label={t('bindings.title')}>
-          <div className="row secret-section-head">
-            <h2>{t('bindings.title')}</h2>
+        <section className="card" aria-label={t('bindings.title')}>
+          <div className="card-head">
+            <h3>{t('bindings.title')}</h3>
+            <span className="spacer" />
             <Button size="sm" onClick={() => setEditing('new')}>
               {t('bindings.add')}
             </Button>
           </div>
           {s.bindings.length === 0 ? (
-            <EmptyState title={t('bindings.emptyTitle')}>{t('bindings.emptyBody')}</EmptyState>
+            <div className="card-body">
+              <EmptyState title={t('bindings.emptyTitle')}>{t('bindings.emptyBody')}</EmptyState>
+            </div>
           ) : (
             <Table label={t('bindings.title')}>
               <thead>
@@ -501,13 +522,19 @@ export function SecretSource() {
           )}
         </section>
 
-        <section className="card stack" aria-label={t('schedule.title')}>
-          <h2>{t('schedule.title')}</h2>
-          <ScheduleForm key={s.updated_at} source={s} />
+        <section className="card" aria-label={t('schedule.title')}>
+          <div className="card-head">
+            <h3>{t('schedule.title')}</h3>
+          </div>
+          <div className="card-body">
+            <ScheduleForm key={s.updated_at} source={s} />
+          </div>
         </section>
 
-        <section className="card stack" aria-label={t('history.title')}>
-          <h2>{t('history.title')}</h2>
+        <section className="card" aria-label={t('history.title')}>
+          <div className="card-head">
+            <h3>{t('history.title')}</h3>
+          </div>
           <History source={s.id} />
         </section>
       </div>

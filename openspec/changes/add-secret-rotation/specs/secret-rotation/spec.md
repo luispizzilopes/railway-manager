@@ -147,7 +147,11 @@ O sistema MUST NOT persistir, registrar em log, incluir em histórico, planos, m
 - **THEN** nenhuma resposta contém a senha, as chaves do bucket ou o valor de variáveis
 
 ### Requirement: Tela Segredos
-A interface SHALL oferecer uma tela Segredos, acessível pelo menu para quem tem permissão, que lista as fontes com projeto, ambiente, tipo, número de vínculos, última rotação (data e resultado) e próxima rotação periódica. A partir de cada fonte, o administrador SHALL poder gerenciar vínculos (escolhendo projeto, instância, variável, modo e campo ou template), configurar a agenda, ver o plano e confirmar a rotação ou a reaplicação, e acompanhar o resultado por vínculo. A confirmação MUST seguir o padrão de ações destrutivas da interface, e todos os textos MUST estar disponíveis nos idiomas suportados.
+A interface SHALL oferecer uma tela Segredos, acessível pelo menu para quem tem permissão, que lista os projetos gerenciados com o número de fontes e a última rotação. Ao abrir um projeto, a tela SHALL listar as fontes daquele projeto com ambiente, tipo, número de vínculos, última rotação (data e resultado) e próxima rotação periódica, e o cadastro de uma nova fonte MUST acontecer dentro do projeto, sem pedir o projeto novamente. A partir de cada fonte, o administrador SHALL poder gerenciar vínculos (escolhendo projeto, instância, variável, modo e campo ou template), configurar a agenda, ver o plano e confirmar a rotação ou a reaplicação, e acompanhar o resultado por vínculo. A confirmação MUST seguir o padrão de ações destrutivas da interface, e todos os textos MUST estar disponíveis nos idiomas suportados.
+
+#### Scenario: Fontes agrupadas por projeto
+- **WHEN** o administrador abre a tela Segredos e clica no projeto `Kerdos`
+- **THEN** vê só as fontes do `Kerdos` e o botão de nova fonte cadastra já nesse projeto
 
 #### Scenario: Rotacionar pela interface
 - **WHEN** o administrador clica em "Rotacionar" no `Kerdos DB`, revisa o plano e confirma

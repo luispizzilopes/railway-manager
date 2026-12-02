@@ -6,7 +6,7 @@ import type { BindingView, RotationDetail, SecretPlan, SecretRotation, SourceDet
 import { mockFetch, renderWithProviders, sessionAs } from '@/test/utils'
 import { Layout } from '@/app/layout/Layout'
 import { SecretSource } from './SecretSource'
-import { Secrets } from './Secrets'
+import { ProjectSecrets, Secrets } from './Secrets'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -150,23 +150,50 @@ function sourceRoutes(extra: Record<string, unknown> = {}) {
 }
 
 describe('tela Segredos', () => {
-  it('lista as fontes com tipo, vínculos, última e próxima rotação', async () => {
-    mockFetch({ 'GET /api/secret-sources': [summary(), summary({ id: 's-2', display_name: 'Arquivos', target: { kind: 'bucket', railway_bucket_id: 'b' }, schedule: null, last_rotation: null, binding_count: 0 })] })
+  const projects = { projects: [{ id: 'p-1', name: 'Kerdos', display_name: null }, { id: 'p-2', name: 'blog', display_name: 'Blog' }] }
+
+  it('lista os projetos com o total de fontes e a última rotação', async () => {
+    mockFetch({ 'GET /api/projects': projects, 'GET /api/secret-sources': [summary(), summary({ id: 's-2', last_rotation: null })] })
     renderWithProviders(<Secrets />)
-    const rows = await screen.findAllByTestId('secret-source-row')
-    expect(within(rows[0]).getByRole('link', { name: 'Kerdos DB' })).toHaveAttribute('href', '/secrets/s-1')
-    expect(within(rows[0]).getByText('Banco Postgres')).toBeInTheDocument()
+    const rows = await screen.findAllByTestId('secret-project-row')
+    expect(within(rows[0]).getByRole('link', { name: 'Kerdos' })).toHaveAttribute('href', '/secrets/projects/p-1')
+    expect(within(rows[0]).getByText('2')).toBeInTheDocument()
     expect(within(rows[0]).getByText('Concluída')).toBeInTheDocument()
-    expect(within(rows[1]).getByText('Bucket')).toBeInTheDocument()
+    expect(within(rows[1]).getByRole('link', { name: 'Blog' })).toBeInTheDocument()
+    expect(within(rows[1]).getByText('0')).toBeInTheDocument()
     expect(within(rows[1]).getByText('Nunca')).toBeInTheDocument()
-    expect(within(rows[1]).getByText('Só manual')).toBeInTheDocument()
   })
 
-  it('sem fontes mostra o estado vazio com a ação de cadastrar', async () => {
-    mockFetch({ 'GET /api/secret-sources': [] })
-    renderWithProviders(<Secrets />)
+  it('dentro do projeto lista só as fontes dele', async () => {
+    mockFetch({
+      'GET /api/projects/p-1': { project: projects.projects[0] },
+      'GET /api/secret-sources': [
+        summary(),
+        summary({ id: 's-2', display_name: 'Arquivos', target: { kind: 'bucket', railway_bucket_id: 'b' }, schedule: null, last_rotation: null, binding_count: 0 }),
+        summary({ id: 's-3', project_id: 'p-2', display_name: 'Outro projeto' }),
+      ],
+    })
+    renderWithProviders(<ProjectSecrets />, { route: '/secrets/projects/p-1', path: '/secrets/projects/:projectId' })
+    expect(await screen.findByRole('heading', { name: 'Kerdos' })).toBeInTheDocument()
+    const rows = await screen.findAllByTestId('secret-source-row')
+    expect(rows).toHaveLength(2)
+    expect(within(rows[0]).getByRole('link', { name: 'Kerdos DB' })).toHaveAttribute('href', '/secrets/s-1')
+    expect(within(rows[0]).getByText('Banco Postgres')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Bucket')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Só manual')).toBeInTheDocument()
+    expect(screen.queryByText('Outro projeto')).not.toBeInTheDocument()
+  })
+
+  it('projeto sem fontes mostra o estado vazio e cadastra já no projeto', async () => {
+    const calls = mockFetch({
+      'GET /api/projects/p-1': { project: projects.projects[0] },
+      'GET /api/secret-sources': [],
+      'GET /api/projects/p-1/secret-candidates': [],
+    })
+    renderWithProviders(<ProjectSecrets />, { route: '/secrets/projects/p-1', path: '/secrets/projects/:projectId' })
     expect(await screen.findByText('Nenhuma fonte de segredo')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Nova fonte' }).length).toBeGreaterThan(0)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Nova fonte' })[0])
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/projects/p-1/secret-candidates')).toBe(true))
   })
 
   it('operator não vê a tela nem consulta a API', async () => {
@@ -192,6 +219,8 @@ describe('detalhe da fonte', () => {
   it('mostra vínculos com o template mascarado, agenda e histórico', async () => {
     mockFetch(sourceRoutes())
     renderWithProviders(<SecretSource />, { route: '/secrets/s-1', path: '/secrets/:id' })
+    expect(await screen.findByRole('link', { name: 'Kerdos' })).toHaveAttribute('href', '/secrets/projects/p-1')
+    expect(screen.queryByRole('link', { name: 'Segredos' })).not.toBeInTheDocument()
     const row = await screen.findByTestId('binding-row')
     expect(within(row).getByText('ConnectionStrings__DefaultConnection')).toBeInTheDocument()
     expect(within(row).getByText('Host=db;Password=••••••••')).toBeInTheDocument()

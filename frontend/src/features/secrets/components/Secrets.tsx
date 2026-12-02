@@ -1,13 +1,21 @@
-// Tela Segredos: fontes rotacionáveis (bancos e buckets) com vínculos, última e
-// próxima rotação. Só admin e master; o backend nunca devolve valores de segredo.
+// Tela Segredos: projetos gerenciados e, dentro de cada um, as fontes rotacionáveis
+// (bancos e buckets). Só admin e master; o backend nunca devolve valores de segredo.
 
 import { useQuery } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import { api } from '@/shared/api/client'
-import type { DatabaseEngine, EnvironmentCandidates, RotationStatus, SourceSummary, SourceTarget, StepResult } from '@/shared/api/types'
+import type {
+  DatabaseEngine,
+  EnvironmentCandidates,
+  RotationStatus,
+  SecretRotation,
+  SourceSummary,
+  SourceTarget,
+  StepResult,
+} from '@/shared/api/types'
 import { Modal } from '@/shared/components/Modal/Modal'
 import { Button } from '@/shared/ui/Button/Button'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
@@ -30,6 +38,20 @@ export function StatusChip({ status }: { status: RotationStatus | StepResult }) 
   return <span className={`result result-${status}`}>{t(`status.${status}`)}</span>
 }
 
+function LastRotation({ rotation }: { rotation: SecretRotation | null | undefined }) {
+  const { t } = useTranslation('secrets')
+  return rotation ? (
+    <span className="row">
+      <StatusChip status={rotation.status} />
+      <span className="subtle" title={formatDateTime(rotation.created_at)}>
+        {relativeTime(rotation.created_at)}
+      </span>
+    </span>
+  ) : (
+    <span className="subtle">{t('list.never')}</span>
+  )
+}
+
 function NextRotation({ source }: { source: SourceSummary }) {
   const { t } = useTranslation('secrets')
   const s = source.schedule
@@ -40,15 +62,9 @@ function NextRotation({ source }: { source: SourceSummary }) {
   )
 }
 
-function CreateSourceForm({ onDone }: { onDone: (id: string) => void }) {
+function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: string) => void }) {
   const { t } = useTranslation('secrets')
-  const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
-  const [project, setProject] = useState('')
-  const candidates = useQuery({
-    queryKey: ['secret-candidates', project],
-    queryFn: () => api.secretCandidates(project),
-    enabled: Boolean(project),
-  })
+  const candidates = useQuery({ queryKey: ['secret-candidates', project], queryFn: () => api.secretCandidates(project) })
   const [env, setEnv] = useState('')
   const [kind, setKind] = useState<SourceTarget['kind']>('database')
   const [target, setTarget] = useState('')
@@ -81,32 +97,11 @@ function CreateSourceForm({ onDone }: { onDone: (id: string) => void }) {
     create.mutate()
   }
 
-  const ready = project && env && target && (kind === 'bucket' || engine)
+  const ready = env && target && (kind === 'bucket' || engine)
   return (
     <form className="stack" onSubmit={submit} aria-label={t('create.label')}>
-      <Field label={t('create.project')}>
-        {(p) => (
-          <Select
-            {...p}
-            value={project}
-            onChange={(e) => {
-              setProject(e.target.value)
-              setEnv('')
-              setTarget('')
-            }}
-            required
-          >
-            <option value="">{t('create.choose')}</option>
-            {projects.data?.projects.map((pr) => (
-              <option key={pr.id} value={pr.id}>
-                {pr.display_name ?? pr.name}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
       <ErrorState error={candidates.error} onRetry={() => void candidates.refetch()} retrying={candidates.isFetching} />
-      {project && candidates.isPending && <Skeleton lines={2} />}
+      {candidates.isPending && <Skeleton lines={2} />}
       {candidates.data && (
         <Field label={t('create.environment')}>
           {(p) => (
@@ -203,21 +198,108 @@ function CreateSourceForm({ onDone }: { onDone: (id: string) => void }) {
   )
 }
 
+/** A rotação mais recente entre as fontes. */
+function latest(sources: SourceSummary[]): SecretRotation | null {
+  return sources
+    .map((s) => s.last_rotation)
+    .filter((r): r is SecretRotation => r !== null)
+    .reduce<SecretRotation | null>((a, b) => (a && a.created_at >= b.created_at ? a : b), null)
+}
+
+/** Tela principal: projetos gerenciados com o resumo das fontes de cada um. */
 export function Secrets() {
   const { t } = useTranslation('secrets')
-  const navigate = useNavigate()
   const allowed = useSession().can('admin')
-  const [creating, setCreating] = useState(false)
+  const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects, enabled: allowed })
   const sources = useQuery({ queryKey: ['secret-sources'], queryFn: api.secretSources, enabled: allowed })
 
   if (!allowed) return <p className="muted">{t('denied')}</p>
-  const list = sources.data
+  const list = projects.data?.projects
+  const byProject = (id: string) => sources.data?.filter((s) => s.project_id === id) ?? []
   return (
     <>
       <div className="page-head">
         <div>
           <h1>{t('title')}</h1>
           <p className="muted">{t('subtitle')}</p>
+        </div>
+      </div>
+
+      <div className="stack">
+        <ErrorState error={projects.error ?? sources.error} onRetry={() => void Promise.all([projects.refetch(), sources.refetch()])} />
+        {(projects.isPending || sources.isPending) && (
+          <div className="card">
+            <Skeleton lines={4} />
+          </div>
+        )}
+        {list && list.length === 0 && (
+          <div className="card">
+            <EmptyState
+              title={t('projects.emptyTitle')}
+              action={
+                <Link to="/projects" className="btn btn-primary">
+                  {t('projects.emptyAction')}
+                </Link>
+              }
+            >
+              {t('projects.emptyBody')}
+            </EmptyState>
+          </div>
+        )}
+        {list && list.length > 0 && sources.data && (
+          <section className="card">
+            <Table label={t('projects.label')}>
+              <thead>
+                <tr>
+                  <th>{t('projects.project')}</th>
+                  <th className="num">{t('projects.sources')}</th>
+                  <th>{t('list.last')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((p) => {
+                  const own = byProject(p.id)
+                  return (
+                    <tr key={p.id} data-testid="secret-project-row">
+                      <td>
+                        <Link to={`/secrets/projects/${p.id}`}>{p.display_name ?? p.name}</Link>
+                      </td>
+                      <td className="num">{own.length}</td>
+                      <td>
+                        <LastRotation rotation={latest(own)} />
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </Table>
+          </section>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** Fontes de segredo de um projeto, com o cadastro de novas fontes. */
+export function ProjectSecrets() {
+  const { t } = useTranslation('secrets')
+  const { projectId = '' } = useParams()
+  const navigate = useNavigate()
+  const allowed = useSession().can('admin')
+  const [creating, setCreating] = useState(false)
+  const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.project(projectId), enabled: allowed })
+  const sources = useQuery({ queryKey: ['secret-sources'], queryFn: api.secretSources, enabled: allowed })
+
+  if (!allowed) return <p className="muted">{t('denied')}</p>
+  if (project.error) return <ErrorState error={project.error} onRetry={() => void project.refetch()} />
+  const own = sources.data?.filter((s) => s.project_id === projectId)
+  const p = project.data?.project
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>{p ? (p.display_name ?? p.name) : t('title')}</h1>
+          <p className="muted">{t('projects.subtitle')}</p>
         </div>
         <div className="row">
           <Button variant="primary" onClick={() => setCreating(true)}>
@@ -233,7 +315,7 @@ export function Secrets() {
             <Skeleton lines={4} />
           </div>
         )}
-        {list && list.length === 0 && (
+        {own && own.length === 0 && (
           <div className="card">
             <EmptyState
               title={t('empty.title')}
@@ -247,13 +329,13 @@ export function Secrets() {
             </EmptyState>
           </div>
         )}
-        {list && list.length > 0 && (
+        {own && own.length > 0 && (
           <section className="card">
             <Table label={t('list.label')}>
               <thead>
                 <tr>
                   <th>{t('list.source')}</th>
-                  <th>{t('list.where')}</th>
+                  <th>{t('list.environment')}</th>
                   <th>{t('list.kind')}</th>
                   <th className="num">{t('list.bindings')}</th>
                   <th>{t('list.last')}</th>
@@ -261,29 +343,18 @@ export function Secrets() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((s) => (
+                {own.map((s) => (
                   <tr key={s.id} data-testid="secret-source-row">
                     <td>
                       <Link to={`/secrets/${s.id}`}>{s.display_name}</Link>
                     </td>
-                    <td>
-                      {s.project_name} <span className="subtle">· {s.environment_name}</span>
-                    </td>
+                    <td>{s.environment_name}</td>
                     <td>
                       <TargetLabel target={s.target} />
                     </td>
                     <td className="num">{s.binding_count}</td>
                     <td>
-                      {s.last_rotation ? (
-                        <span className="row">
-                          <StatusChip status={s.last_rotation.status} />
-                          <span className="subtle" title={formatDateTime(s.last_rotation.created_at)}>
-                            {relativeTime(s.last_rotation.created_at)}
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="subtle">{t('list.never')}</span>
-                      )}
+                      <LastRotation rotation={s.last_rotation} />
                     </td>
                     <td>
                       <NextRotation source={s} />
@@ -299,6 +370,7 @@ export function Secrets() {
       {creating && (
         <Modal title={t('create.title')} onClose={() => setCreating(false)}>
           <CreateSourceForm
+            project={projectId}
             onDone={(id) => {
               setCreating(false)
               navigate(`/secrets/${id}`)

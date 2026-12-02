@@ -10,7 +10,7 @@ import { CliApp } from '@/features/console/components/CliApp'
 import { ConsolePage } from '@/features/console/components/ConsolePage'
 import { Costs } from '@/features/costs/components/Costs'
 import { SecretSource } from '@/features/secrets/components/SecretSource'
-import { Secrets } from '@/features/secrets/components/Secrets'
+import { ProjectSecrets, Secrets } from '@/features/secrets/components/Secrets'
 import { Dashboard } from '@/features/dashboard/components/Dashboard'
 import { History } from '@/features/history/components/History'
 import { Layout } from '@/app/layout/Layout'
@@ -76,6 +76,7 @@ export function App() {
         <Route path="logs" element={<Logs />} />
         <Route path="schedules" element={<Schedules />} />
         <Route path="secrets" element={<Secrets />} />
+        <Route path="secrets/projects/:projectId" element={<ProjectSecrets />} />
         <Route path="secrets/:id" element={<SecretSource />} />
         <Route path="history" element={<History />} />
         <Route path="console" element={mobile ? <Navigate to="/" replace /> : <ConsolePage />} />
