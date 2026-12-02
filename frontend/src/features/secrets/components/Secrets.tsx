@@ -25,6 +25,7 @@ import { Table } from '@/shared/ui/Table/Table'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { formatDateTime, relativeTime } from '@/shared/lib/format'
 import { useSession } from '@/features/auth/lib/session'
+import { BatchProgress, RotateAllButton, type Started } from './RotateAll'
 import { LENGTH_DEFAULT, LENGTH_MAX, LENGTH_MIN, validLength, validVariableName } from '@/features/secrets/lib/secrets'
 
 const ENGINES: DatabaseEngine[] = ['postgres', 'mysql', 'redis', 'mongo']
@@ -365,6 +366,7 @@ export function ProjectSecrets() {
   const navigate = useNavigate()
   const allowed = useSession().can('admin')
   const [creating, setCreating] = useState(false)
+  const [started, setStarted] = useState<Started[] | null>(null)
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.project(projectId), enabled: allowed })
   const sources = useQuery({ queryKey: ['secret-sources'], queryFn: api.secretSources, enabled: allowed })
 
@@ -380,6 +382,7 @@ export function ProjectSecrets() {
           <p className="muted">{t('projects.subtitle')}</p>
         </div>
         <div className="row">
+          {own && own.length > 0 && <RotateAllButton sources={own} onStarted={setStarted} />}
           <Button variant="primary" onClick={() => setCreating(true)}>
             {t('create.open')}
           </Button>
@@ -387,6 +390,7 @@ export function ProjectSecrets() {
       </div>
 
       <div className="stack">
+        {started && <BatchProgress started={started} />}
         <ErrorState error={sources.error} onRetry={() => void sources.refetch()} retrying={sources.isFetching} />
         {sources.isPending && (
           <div className="card">

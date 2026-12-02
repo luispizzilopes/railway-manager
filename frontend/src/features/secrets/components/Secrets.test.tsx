@@ -216,6 +216,42 @@ describe('tela Segredos', () => {
   })
 })
 
+describe('rotacionar todos', () => {
+  it('planeja cada fonte, confirma o conjunto e acompanha cada rotação', async () => {
+    const calls = mockFetch({
+      'GET /api/projects/p-1': { project: { id: 'p-1', name: 'Kerdos', display_name: null } },
+      'GET /api/secret-sources': [summary(), summary({ id: 's-2', display_name: 'Kerdos Redis' })],
+      'POST /api/secret-sources/s-1/plan': plan,
+      'POST /api/secret-sources/s-2/plan': () => ({ status: 503, json: { code: 'railway_unavailable', message: 'Railway indisponível' } }),
+      'POST /api/secret-rotations': () => ({ status: 202, json: { rotation_id: 'r-9' } }),
+      'GET /api/secret-rotations/r-9': { rotation: rotation({ id: 'r-9' }), items: [], done: true },
+    })
+    renderWithProviders(<ProjectSecrets />, { route: '/secrets/projects/p-1', path: '/secrets/projects/:projectId' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Rotacionar todos' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Rotacionar todas as fontes do projeto' })
+    const rows = within(dialog).getAllByTestId('batch-plan-row')
+    expect(within(rows[0]).getByText('Kerdos DB')).toBeInTheDocument()
+    expect(within(rows[0]).getAllByText('2')).toHaveLength(1)
+    expect(within(rows[1]).getByText(/Plano não gerado/)).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Rotacionar 1 fonte' }))
+
+    const progress = await screen.findByTestId('batch-progress')
+    const done = within(progress).getAllByTestId('batch-progress-row')
+    expect(done).toHaveLength(1)
+    expect(within(done[0]).getByRole('link', { name: 'Kerdos DB' })).toHaveAttribute('href', '/secrets/s-1')
+    expect(await within(done[0]).findByText('Concluída')).toBeInTheDocument()
+    expect(calls.filter((c) => c.method === 'POST' && c.url === '/api/secret-rotations').map((c) => c.body)).toEqual([{ plan_id: 'plan-1' }])
+  })
+
+  it('sem fontes o botão não aparece', async () => {
+    mockFetch({ 'GET /api/projects/p-1': { project: { id: 'p-1', name: 'Kerdos', display_name: null } }, 'GET /api/secret-sources': [] })
+    renderWithProviders(<ProjectSecrets />, { route: '/secrets/projects/p-1', path: '/secrets/projects/:projectId' })
+    expect(await screen.findByText('Nenhuma fonte de segredo')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Rotacionar todos' })).not.toBeInTheDocument()
+  })
+})
+
 describe('fonte personalizada', () => {
   const candidates = [
     {

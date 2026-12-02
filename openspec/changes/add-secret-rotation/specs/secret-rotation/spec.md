@@ -162,6 +162,10 @@ A interface SHALL oferecer uma tela Segredos, acessível pelo menu para quem tem
 - **WHEN** o administrador abre a tela Segredos e clica no projeto `Kerdos`
 - **THEN** vê só as fontes do `Kerdos` e o botão de nova fonte cadastra já nesse projeto
 
+#### Scenario: Rotacionar todas as fontes do projeto
+- **WHEN** o administrador clica em "Rotacionar todos" nas fontes do projeto `Kerdos` e confirma
+- **THEN** a interface gera o plano de cada fonte, mostra o conjunto numa única confirmação (fontes cujo plano falhou aparecem com o erro e ficam de fora) e dispara uma rotação por fonte, acompanhando o resultado de cada uma
+
 #### Scenario: Rotacionar pela interface
 - **WHEN** o administrador clica em "Rotacionar" no `Kerdos DB`, revisa o plano e confirma
 - **THEN** a tela acompanha a rotação e mostra o resultado por vínculo, com destaque para falhas e opção de reaplicar
