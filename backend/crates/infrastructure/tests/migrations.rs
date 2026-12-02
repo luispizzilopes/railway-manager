@@ -315,3 +315,112 @@ async fn migracao_de_usuarios_invalida_as_sessoes_antigas() {
     .await
     .unwrap();
 }
+
+/// Versão da rotação de segredos já aplicada em produção antes das fontes personalizadas.
+const SECRET_ROTATION: i64 = 20261201000001;
+
+#[tokio::test]
+async fn fontes_personalizadas_preservam_fontes_vinculos_e_historico() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("antigo.db");
+    let pool = pool_at(&path).await;
+    MIGRATOR.run_to(SECRET_ROTATION, &pool).await.unwrap();
+
+    // Dados no formato da versão anterior (só bancos e buckets).
+    sqlx::raw_sql(
+        "INSERT INTO projects (id, railway_project_id, name, created_at, sync_status)
+             VALUES ('p1', 'rp1', 'Kerdos', '2026-12-01T10:00:00.000Z', 'ok');
+         INSERT INTO environments (id, project_id, railway_environment_id, name, is_ephemeral)
+             VALUES ('e1', 'p1', 're1', 'production', 0);
+         INSERT INTO services (id, project_id, railway_service_id, name) VALUES ('s1', 'p1', 'rs1', 'api');
+         INSERT INTO service_instances (id, project_id, service_id, environment_id) VALUES ('i1', 'p1', 's1', 'e1');
+         INSERT INTO secret_sources (id, project_id, environment_id, kind, engine, railway_service_id,
+             display_name, schedule_interval_days, schedule_enabled, next_rotation_at, created_at, updated_at)
+             VALUES ('src1', 'p1', 'e1', 'database', 'postgres', 'rdb', 'Kerdos DB', 30, 1,
+                     '2026-12-31T10:00:00.000Z', '2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z');
+         INSERT INTO secret_sources (id, project_id, environment_id, kind, railway_bucket_id,
+             display_name, created_at, updated_at)
+             VALUES ('src2', 'p1', 'e1', 'bucket', 'rb1', 'arquivos',
+                     '2026-12-01T10:00:00.000Z', '2026-12-01T10:00:00.000Z');
+         INSERT INTO secret_bindings (id, source_id, service_instance_id, variable_name, mode, template)
+             VALUES ('b1', 'src1', 'i1', 'ConnectionStrings__DefaultConnection', 'template', 'Password={{password}}');
+         INSERT INTO secret_bindings (id, source_id, service_instance_id, variable_name, mode, field)
+             VALUES ('b2', 'src1', 'i1', 'DB_PASSWORD', 'value', 'password');
+         INSERT INTO secret_rotation_plans (id, payload_json, created_at, expires_at, consumed_at)
+             VALUES ('plan1', '{}', '2026-12-01T10:00:00.000Z', '2026-12-01T10:05:00.000Z', '2026-12-01T10:01:00.000Z');
+         INSERT INTO secret_rotations (id, source_id, source_name, project_name, environment_name,
+             railway_project_id, railway_environment_id, source_kind, engine, railway_service_id,
+             kind, trigger, requested_by, plan_id, status, created_at)
+             VALUES ('r1', 'src1', 'Kerdos DB', 'Kerdos', 'production', 'rp1', 're1', 'database',
+                     'postgres', 'rdb', 'rotate', 'manual', 'ana', 'plan1', 'succeeded',
+                     '2026-12-01T10:01:00.000Z');
+         INSERT INTO secret_rotation_items (id, rotation_id, binding_id, service_instance_id,
+             project_name, service_name, environment_name, railway_project_id, railway_service_id,
+             railway_environment_id, variable_name, mode, write_result, redeploy_result, position)
+             VALUES ('it1', 'r1', 'b1', 'i1', 'Kerdos', 'api', 'production', 'rp1', 'rs1', 're1',
+                     'ConnectionStrings__DefaultConnection', 'template', 'succeeded', 'succeeded', 0);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    MIGRATOR.run(&pool).await.unwrap();
+
+    for (table, expected) in [
+        ("secret_sources", 2),
+        ("secret_bindings", 2),
+        ("secret_rotations", 1),
+        ("secret_rotation_items", 1),
+    ] {
+        assert_eq!(count(&pool, table).await, expected, "{table}");
+    }
+    let violations: Vec<(String,)> = sqlx::query_as("PRAGMA foreign_key_check")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(violations.is_empty(), "{violations:?}");
+    let bindings: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM secret_bindings ORDER BY rowid")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(bindings, ["b1", "b2"], "ordem de criação preservada");
+
+    // Agora aceita fonte personalizada, várias variáveis por serviço e o campo `secret`.
+    sqlx::raw_sql(
+        "INSERT INTO secret_sources (id, project_id, environment_id, kind, railway_service_id,
+             service_name, variable_name, secret_length, secret_charset, display_name, created_at, updated_at)
+             VALUES ('src3', 'p1', 'e1', 'custom', 'rs1', 'api', 'JWT_SECRET', 48, 'alphanumeric',
+                     'api · JWT_SECRET', '2026-12-02T10:00:00.000Z', '2026-12-02T10:00:00.000Z'),
+                    ('src4', 'p1', 'e1', 'custom', 'rs1', 'api', 'API_KEY', 32, 'hex',
+                     'api · API_KEY', '2026-12-02T10:00:00.000Z', '2026-12-02T10:00:00.000Z');
+         INSERT INTO secret_bindings (id, source_id, service_instance_id, variable_name, mode, field)
+             VALUES ('b3', 'src3', 'i1', 'AUTH', 'value', 'secret');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let duplicate = sqlx::raw_sql(
+        "INSERT INTO secret_sources (id, project_id, environment_id, kind, engine, railway_service_id,
+             display_name, created_at, updated_at)
+             VALUES ('src5', 'p1', 'e1', 'database', 'mysql', 'rdb', 'outro',
+                     '2026-12-02T10:00:00.000Z', '2026-12-02T10:00:00.000Z');",
+    )
+    .execute(&pool)
+    .await;
+    assert!(duplicate.is_err(), "mesmo banco duas vezes no ambiente");
+
+    // As cascatas voltam a valer depois da reconstrução.
+    sqlx::raw_sql("DELETE FROM secret_sources WHERE id = 'src1'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(count(&pool, "secret_bindings").await, 1);
+    let source: Option<String> =
+        sqlx::query_scalar("SELECT source_id FROM secret_rotations WHERE id = 'r1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(source, None, "histórico preservado com a fonte removida");
+    assert_eq!(count(&pool, "secret_rotation_items").await, 1);
+}

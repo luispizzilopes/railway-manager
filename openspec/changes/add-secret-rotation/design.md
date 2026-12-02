@@ -135,6 +135,7 @@ Feature `frontend/src/features/secrets/` seguindo o padrão de `costs`/`schedule
 ## Migration Plan
 
 1. Migration aditiva (novas tabelas); nenhuma tabela existente muda. Rollback do binário deixa as tabelas órfãs sem efeito.
+   As fontes personalizadas vieram depois, em `20261202000001_secret_rotation_custom.sql`, que reconstrói `secret_sources`, `secret_bindings` e `secret_rotations` (SQLite não altera CHECK) preservando os dados; a `20261201000001` já aplicada em produção não muda.
 2. Deploy do backend com as novas rotas; o frontend mostra o menu só quando o papel permite.
 3. Arquivar `add-project-costs-panel` antes desta change: os deltas de `railway-api-integration` e `user-management` daqui já incluem o texto daquela.
 
