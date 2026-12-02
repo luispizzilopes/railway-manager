@@ -2,15 +2,16 @@
 //! gerados por `graphql_client` para o domínio.
 
 use application::railway::{
-    AccountInfo, BillingPeriod, RailwayEnvironment, RailwayError, RailwayGateway, RailwayProject,
-    RailwayProjectDetail, RailwayResult, RailwayService, RailwayServiceInstance, RailwayToken,
-    RateLimitStatus, ServiceUsage, WorkspaceInfo,
+    AccountInfo, BillingPeriod, BucketKeys, DatabaseReset, RailwayBucket, RailwayEnvironment,
+    RailwayError, RailwayGateway, RailwayProject, RailwayProjectDetail, RailwayResult,
+    RailwayService, RailwayServiceImage, RailwayServiceInstance, RailwayToken, RateLimitStatus,
+    RotationProgress, SecretValue, ServiceUsage, VariableMap, WorkspaceInfo,
 };
 use async_trait::async_trait;
 use domain::costs::{UsageAmount, UsageMeasure};
 use domain::deployment::{Deployment, DeploymentStatus};
 use domain::ids::{
-    RailwayDeploymentId, RailwayEnvironmentId, RailwayProjectId, RailwayServiceId,
+    RailwayBucketId, RailwayDeploymentId, RailwayEnvironmentId, RailwayProjectId, RailwayServiceId,
     RailwayWorkspaceId,
 };
 use domain::logs::{LogLine, LogQuery, LogSeverity};
@@ -207,6 +208,24 @@ macro_rules! measure_mapper {
 
 measure_mapper!(measure_from_usage, project_usage);
 measure_mapper!(measure_from_estimate, estimated_usage);
+
+/// Mutation que responde `false`: o Railway não aplicou a alteração.
+fn accepted(ok: bool, what: &str) -> RailwayResult<()> {
+    if ok {
+        Ok(())
+    } else {
+        Err(RailwayError::Unknown(format!("o Railway recusou {what}")))
+    }
+}
+
+/// O par de chaves mais recente (o Railway pode listar mais de um por bucket).
+fn newest_keys(keys: impl Iterator<Item = (String, String, String)>) -> Option<BucketKeys> {
+    keys.max_by(|a, b| a.2.cmp(&b.2))
+        .map(|(access_key_id, secret_access_key, _)| BucketKeys {
+            access_key_id: SecretValue::new(access_key_id),
+            secret_access_key: SecretValue::new(secret_access_key),
+        })
+}
 
 fn parse_instant(value: &str) -> RailwayResult<chrono::DateTime<chrono::Utc>> {
     chrono::DateTime::parse_from_rfc3339(value)
@@ -772,5 +791,245 @@ impl RailwayGateway for RailwayClient {
 
     fn rate_limit_status(&self) -> RateLimitStatus {
         self.transport.rate_limit_status()
+    }
+    async fn service_variables(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+        unrendered: bool,
+    ) -> RailwayResult<VariableMap> {
+        let vars = ops::service_variables::Variables {
+            project_id: project.to_string(),
+            environment_id: environment.to_string(),
+            service_id: service.to_string(),
+            unrendered,
+        };
+        let data = self
+            .transport
+            .execute::<ops::ServiceVariables>(token, vars)
+            .await?;
+        Ok(data
+            .variables
+            .0
+            .into_iter()
+            .map(|(name, value)| (name, SecretValue::new(value)))
+            .collect())
+    }
+
+    async fn list_buckets(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+    ) -> RailwayResult<Vec<RailwayBucket>> {
+        paginate(|after| {
+            let vars = ops::project_buckets::Variables {
+                id: project.to_string(),
+                first: PAGE_SIZE,
+                after,
+            };
+            async move {
+                let conn = self
+                    .transport
+                    .execute::<ops::ProjectBuckets>(token, vars)
+                    .await?
+                    .project
+                    .buckets;
+                let page = conn
+                    .edges
+                    .into_iter()
+                    .map(|e| e.node)
+                    .filter(|b| b.deleted_at.is_none())
+                    .map(|b| {
+                        Ok(RailwayBucket {
+                            id: parse_id(&b.id, RailwayBucketId::parse)?,
+                            name: b.name,
+                        })
+                    })
+                    .collect::<RailwayResult<Vec<_>>>()?;
+                Ok((
+                    page,
+                    conn.page_info.has_next_page,
+                    conn.page_info.end_cursor,
+                ))
+            }
+        })
+        .await
+    }
+
+    async fn service_images(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+    ) -> RailwayResult<Vec<RailwayServiceImage>> {
+        paginate(|after| {
+            let vars = ops::environment_images::Variables {
+                id: environment.to_string(),
+                first: PAGE_SIZE,
+                after,
+            };
+            async move {
+                let env = self
+                    .transport
+                    .execute::<ops::EnvironmentImages>(token, vars)
+                    .await?
+                    .environment;
+                if env.deleted_at.is_some() {
+                    return Err(RailwayError::NotFound(format!("ambiente {}", env.id)));
+                }
+                let conn = env.service_instances;
+                let page = conn
+                    .edges
+                    .into_iter()
+                    .map(|e| e.node)
+                    .filter(|i| i.deleted_at.is_none())
+                    .map(|i| {
+                        Ok(RailwayServiceImage {
+                            service_id: parse_id(&i.service_id, RailwayServiceId::parse)?,
+                            service_name: i.service_name,
+                            image: i.source.and_then(|s| s.image),
+                        })
+                    })
+                    .collect::<RailwayResult<Vec<_>>>()?;
+                Ok((
+                    page,
+                    conn.page_info.has_next_page,
+                    conn.page_info.end_cursor,
+                ))
+            }
+        })
+        .await
+    }
+
+    async fn bucket_keys(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        bucket: &RailwayBucketId,
+    ) -> RailwayResult<Option<BucketKeys>> {
+        let vars = ops::bucket_credentials::Variables {
+            project_id: project.to_string(),
+            environment_id: environment.to_string(),
+            bucket_id: bucket.to_string(),
+        };
+        let data = self
+            .transport
+            .execute::<ops::BucketCredentials>(token, vars)
+            .await?;
+        Ok(newest_keys(data.bucket_s3_credentials.into_iter().map(
+            |k| (k.access_key_id, k.secret_access_key, k.created_at),
+        )))
+    }
+
+    async fn reset_database_password(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+        database_type: &str,
+    ) -> RailwayResult<DatabaseReset> {
+        let vars = ops::database_password_reset::Variables {
+            service_id: service.to_string(),
+            environment_id: environment.to_string(),
+            database_type: database_type.to_owned(),
+        };
+        let data = self
+            .transport
+            .execute::<ops::DatabasePasswordReset>(token, vars)
+            .await?
+            .database_password_reset;
+        Ok(DatabaseReset {
+            new_password: SecretValue::new(data.new_password),
+            in_progress: data.rotation_in_progress.unwrap_or(false),
+        })
+    }
+
+    async fn database_rotation_progress(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+    ) -> RailwayResult<Option<RotationProgress>> {
+        let vars = ops::database_rotation_progress::Variables {
+            environment_id: environment.to_string(),
+            service_id: service.to_string(),
+        };
+        let data = self
+            .transport
+            .execute::<ops::DatabaseRotationProgress>(token, vars)
+            .await?;
+        Ok(data
+            .database_password_rotation_progress
+            .map(|p| RotationProgress {
+                phase: p.phase,
+                error: p.error,
+            }))
+    }
+
+    async fn reset_bucket_keys(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        bucket: &RailwayBucketId,
+    ) -> RailwayResult<BucketKeys> {
+        let vars = ops::bucket_credentials_reset::Variables {
+            project_id: project.to_string(),
+            environment_id: environment.to_string(),
+            bucket_id: bucket.to_string(),
+        };
+        let k = self
+            .transport
+            .execute::<ops::BucketCredentialsReset>(token, vars)
+            .await?
+            .bucket_credentials_reset;
+        Ok(BucketKeys {
+            access_key_id: SecretValue::new(k.access_key_id),
+            secret_access_key: SecretValue::new(k.secret_access_key),
+        })
+    }
+
+    async fn upsert_variable(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+        name: &str,
+        value: &SecretValue,
+    ) -> RailwayResult<()> {
+        let vars = ops::variable_upsert::Variables {
+            project_id: project.to_string(),
+            environment_id: environment.to_string(),
+            service_id: service.to_string(),
+            name: name.to_owned(),
+            value: value.expose().to_owned(),
+        };
+        let ok = self
+            .transport
+            .execute::<ops::VariableUpsert>(token, vars)
+            .await?
+            .variable_upsert;
+        accepted(ok, &format!("gravar a variável {name}"))
+    }
+
+    async fn redeploy_service_instance(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+    ) -> RailwayResult<()> {
+        let vars = ops::service_instance_redeploy::Variables {
+            environment_id: environment.to_string(),
+            service_id: service.to_string(),
+        };
+        let ok = self
+            .transport
+            .execute::<ops::ServiceInstanceRedeploy>(token, vars)
+            .await?
+            .service_instance_redeploy;
+        accepted(ok, &format!("redeployar o serviço {service}"))
     }
 }

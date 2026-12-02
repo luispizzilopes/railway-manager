@@ -7,6 +7,7 @@ mod plans;
 mod projects;
 mod scheduled_actions;
 mod schedules;
+mod secrets;
 mod sessions;
 mod users;
 
@@ -26,6 +27,7 @@ pub use plans::SqlitePlans;
 pub use projects::SqliteProjects;
 pub use scheduled_actions::SqliteScheduledActions;
 pub use schedules::{SqliteScheduleRuns, SqliteSchedules};
+pub use secrets::{SqliteSecretRotations, SqliteSecretSources};
 pub use sessions::SqliteSessions;
 pub use users::SqliteUsers;
 

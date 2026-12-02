@@ -17,3 +17,4 @@
 @import '@/features/console/styles/console.css' layer(pages);
 @import '@/features/logs/styles/logs.css' layer(pages);
 @import '@/features/costs/styles/costs.css' layer(pages);
+@import '@/features/secrets/styles/secrets.css' layer(pages);

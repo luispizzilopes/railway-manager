@@ -11,21 +11,24 @@ import { Console } from '@/features/console/components/Console'
 import { ConsoleProvider, useConsole } from '@/features/console/context/ConsoleProvider'
 import type { Mode } from '@/features/auth/lib/mode'
 import { roleLabel, useSession } from '@/features/auth/lib/session'
+import type { Role } from '@/shared/api/types'
 import { useTheme } from '@/shared/lib/theme'
 
 /** Chave do rótulo em `nav.*` no catálogo. */
-type NavKey = 'overview' | 'projects' | 'costs' | 'schedules' | 'history' | 'logs' | 'console' | 'users' | 'settings'
-type NavItem = { to: string; label: NavKey; icon: IconName; end?: boolean; master?: boolean }
+type NavKey = 'overview' | 'projects' | 'costs' | 'schedules' | 'secrets' | 'history' | 'logs' | 'console' | 'users' | 'settings'
+/** `minimum`: papel mínimo para a tela aparecer (o backend recusa os demais com 403). */
+type NavItem = { to: string; label: NavKey; icon: IconName; end?: boolean; minimum?: Role }
 
 const NAV: NavItem[] = [
   { to: '/', label: 'overview', icon: 'overview', end: true },
   { to: '/projects', label: 'projects', icon: 'projects' },
   { to: '/costs', label: 'costs', icon: 'costs' },
   { to: '/schedules', label: 'schedules', icon: 'schedules' },
+  { to: '/secrets', label: 'secrets', icon: 'secrets', minimum: 'admin' },
   { to: '/history', label: 'history', icon: 'history' },
   { to: '/logs', label: 'logs', icon: 'logs' },
   { to: '/console', label: 'console', icon: 'console' },
-  { to: '/users', label: 'users', icon: 'users', master: true },
+  { to: '/users', label: 'users', icon: 'users', minimum: 'master' },
   { to: '/settings', label: 'settings', icon: 'settings' },
 ]
 
@@ -171,7 +174,7 @@ export function Layout({
   const { pathname } = useLocation()
   const [palette, setPalette] = useState(false)
   const session = useSession()
-  const nav = NAV.filter((item) => (!mobile || item.to !== '/console') && (!item.master || session.can('master')))
+  const nav = NAV.filter((item) => (!mobile || item.to !== '/console') && (!item.minimum || session.can(item.minimum)))
 
   // Ctrl+K abre a paleta (na página do console ele leva o foco à linha de comando).
   useEffect(() => {

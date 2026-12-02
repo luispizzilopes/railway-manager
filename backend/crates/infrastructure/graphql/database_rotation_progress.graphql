@@ -1,0 +1,7 @@
+# Somente leitura: progresso da rotação de senha num cluster HA (null quando não há).
+query DatabaseRotationProgress($environmentId: String!, $serviceId: String!) {
+  databasePasswordRotationProgress(environmentId: $environmentId, serviceId: $serviceId) {
+    phase
+    error
+  }
+}

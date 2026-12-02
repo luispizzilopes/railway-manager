@@ -12,6 +12,17 @@ pub type DateTime = String;
 /// Escalar `DeploymentMeta` (JSON livre: `reason`, `commitHash`, …).
 pub type DeploymentMeta = serde_json::Value;
 
+/// Escalar `EnvironmentVariables` (nome → valor). `Debug` não revela os valores.
+#[derive(Clone, Default, serde::Deserialize)]
+#[serde(transparent)]
+pub struct EnvironmentVariables(pub std::collections::HashMap<String, String>);
+
+impl std::fmt::Debug for EnvironmentVariables {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.0.keys()).finish()
+    }
+}
+
 #[derive(GraphQLQuery)]
 #[graphql(
     schema_path = "graphql/railway.schema.json",
@@ -173,3 +184,87 @@ pub struct EstimatedUsage;
     variables_derives = "Debug, Clone"
 )]
 pub struct BillingPeriod;
+
+// Operações da rotação de segredos. As que carregam segredos (respostas com senhas
+// ou chaves, variáveis com valores) não derivam `Debug`.
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/service_variables.graphql",
+    response_derives = "Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct ServiceVariables;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/project_buckets.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct ProjectBuckets;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/bucket_credentials.graphql",
+    response_derives = "Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct BucketCredentials;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/database_rotation_progress.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct DatabaseRotationProgress;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/environment_images.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct EnvironmentImages;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/database_password_reset.graphql",
+    response_derives = "Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct DatabasePasswordReset;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/bucket_credentials_reset.graphql",
+    response_derives = "Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct BucketCredentialsReset;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/variable_upsert.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Clone"
+)]
+pub struct VariableUpsert;
+
+#[derive(GraphQLQuery)]
+#[graphql(
+    schema_path = "graphql/railway.schema.json",
+    query_path = "graphql/service_instance_redeploy.graphql",
+    response_derives = "Debug, Clone",
+    variables_derives = "Debug, Clone"
+)]
+pub struct ServiceInstanceRedeploy;

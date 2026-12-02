@@ -19,11 +19,12 @@ use application::power::PowerService;
 use application::projects::ProjectService;
 use application::scheduled_actions::ScheduledActionService;
 use application::schedules::{ScheduleService, SchedulerService};
+use application::secrets::SecretRotationService;
 use application::users::UserService;
 use axum::Router;
 use axum::middleware::from_fn;
 use axum::middleware::from_fn_with_state;
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
@@ -41,6 +42,7 @@ pub struct AppState {
     pub schedules: Arc<ScheduleService>,
     pub scheduled_actions: Arc<ScheduledActionService>,
     pub logs: Arc<LogsService>,
+    pub secrets: Arc<SecretRotationService>,
     pub scheduler: Arc<SchedulerService>,
     pub users: Arc<UserService>,
     pub sessions: Arc<dyn SessionRepository>,
@@ -105,6 +107,29 @@ fn api(state: AppState) -> Router<AppState> {
         .route("/dashboard/refresh", post(refresh))
         .route("/costs", get(costs))
         .route("/costs/refresh", post(refresh_costs))
+        .route(
+            "/secret-sources",
+            get(list_secret_sources).post(create_secret_source),
+        )
+        .route(
+            "/secret-sources/{id}",
+            get(get_secret_source)
+                .patch(update_secret_source)
+                .delete(delete_secret_source),
+        )
+        .route("/secret-sources/{id}/bindings", post(create_secret_binding))
+        .route("/secret-sources/{id}/plan", post(plan_secret_rotation))
+        .route(
+            "/secret-sources/{id}/rotations",
+            get(secret_rotation_history),
+        )
+        .route(
+            "/secret-bindings/{id}",
+            put(update_secret_binding).delete(delete_secret_binding),
+        )
+        .route("/secret-rotations", post(execute_secret_rotation))
+        .route("/secret-rotations/{id}", get(get_secret_rotation))
+        .route("/projects/{id}/secret-candidates", get(secret_candidates))
         .route("/users", get(list_users).post(create_user))
         .route("/users/{id}", patch(update_user).delete(delete_user))
         .route("/users/{id}/password", post(set_user_password))

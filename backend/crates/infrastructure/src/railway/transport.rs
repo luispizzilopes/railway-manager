@@ -75,7 +75,7 @@ impl Transport {
         variables: Q::Variables,
     ) -> RailwayResult<Q::ResponseData> {
         let body = Q::build_query(variables);
-        let is_mutation = body.query.trim_start().starts_with("mutation");
+        let is_mutation = is_mutation(body.query);
         let attempts = if is_mutation {
             1
         } else {
@@ -224,6 +224,16 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
         .ok()
 }
 
+/// A operação é uma mutation? Ignora espaços e comentários (`# ...`) no início do
+/// documento: uma mutation tratada como query seria repetida em timeout.
+fn is_mutation(query: &str) -> bool {
+    query
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'))
+        .is_some_and(|line| line.starts_with("mutation"))
+}
+
 fn is_retryable(err: &RailwayError) -> bool {
     matches!(
         err,
@@ -329,6 +339,14 @@ mod tests {
             sanitize(&"x".repeat(400), &token).chars().count(),
             MESSAGE_MAX + 1
         );
+    }
+
+    #[test]
+    fn mutation_com_comentario_inicial() {
+        assert!(is_mutation("# comentário\n\nmutation X { a }"));
+        assert!(is_mutation("  mutation X { a }"));
+        assert!(!is_mutation("# mutation no comentário\nquery Q { a }"));
+        assert!(!is_mutation("query Q { a }"));
     }
 
     #[test]

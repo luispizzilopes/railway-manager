@@ -8,7 +8,8 @@ use domain::deployment::DeploymentStatus;
 use domain::ids::{
     CredentialId, EnvironmentId, OperationId, PlanId, ProjectId, RailwayDeploymentId,
     RailwayEnvironmentId, RailwayProjectId, RailwayServiceId, ScheduleId, ScheduledActionId,
-    ServiceId, ServiceInstanceId, UserId,
+    SecretBindingId, SecretPlanId, SecretRotationId, SecretSourceId, ServiceId, ServiceInstanceId,
+    UserId,
 };
 use domain::operation::{
     ItemResult, Operation, OperationItem, OperationScope, OperationStatus, OperationTrigger, Plan,
@@ -16,6 +17,9 @@ use domain::operation::{
 use domain::power::PowerKind;
 use domain::schedule::{Schedule, ScheduleRun};
 use domain::scheduled_action::{ScheduledAction, ScheduledActionStatus};
+use domain::secrets::{
+    SecretBinding, SecretPlan, SecretRotation, SecretRotationItem, SecretSource,
+};
 use domain::state::ObservedState;
 use domain::user::{Role, User};
 use serde::Serialize;
@@ -389,4 +393,78 @@ pub trait ScheduledActionRepository: Send + Sync {
     ) -> RepoResult<Result<ScheduledAction, ScheduledActionStatus>>;
     /// Ações `processing` (processo caiu no meio) viram `failed`.
     async fn fail_processing(&self, message: &str, now: DateTime<Utc>) -> RepoResult<u64>;
+}
+
+#[async_trait]
+pub trait SecretSourceRepository: Send + Sync {
+    /// `Conflict` se o serviço ou bucket já é fonte no mesmo ambiente.
+    async fn insert(&self, source: &SecretSource) -> RepoResult<()>;
+    async fn get(&self, id: SecretSourceId) -> RepoResult<Option<SecretSource>>;
+    /// Todas as fontes, por nome.
+    async fn list(&self) -> RepoResult<Vec<SecretSource>>;
+    /// Atualiza nome, motor e agenda.
+    async fn update(&self, source: &SecretSource) -> RepoResult<()>;
+    /// Remove a fonte e seus vínculos; o histórico de rotações permanece.
+    async fn delete(&self, id: SecretSourceId) -> RepoResult<()>;
+    /// Fontes com rotação periódica ativa e vencida até `now`.
+    async fn due(&self, now: DateTime<Utc>) -> RepoResult<Vec<SecretSource>>;
+
+    /// `Conflict` se a mesma variável da mesma instância já é destino da fonte.
+    async fn insert_binding(&self, binding: &SecretBinding) -> RepoResult<()>;
+    async fn update_binding(&self, binding: &SecretBinding) -> RepoResult<()>;
+    async fn get_binding(&self, id: SecretBindingId) -> RepoResult<Option<SecretBinding>>;
+    async fn delete_binding(&self, id: SecretBindingId) -> RepoResult<()>;
+    /// Vínculos da fonte, na ordem de criação.
+    async fn list_bindings(&self, source: SecretSourceId) -> RepoResult<Vec<SecretBinding>>;
+}
+
+/// Situação de um plano de rotação ao ser consumido.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecretPlanOutcome {
+    Created,
+    NotFound,
+    Expired,
+    AlreadyConsumed(Option<SecretRotationId>),
+    /// Já existe rotação ativa para a fonte: nada foi criado.
+    Conflict,
+}
+
+#[async_trait]
+pub trait SecretRotationRepository: Send + Sync {
+    async fn save_plan(&self, plan: &SecretPlan) -> RepoResult<()>;
+    async fn get_plan(&self, id: SecretPlanId) -> RepoResult<Option<SecretPlan>>;
+    /// Numa transação: consome o plano e cria a rotação e seus itens.
+    async fn consume_plan(
+        &self,
+        plan: SecretPlanId,
+        now: DateTime<Utc>,
+        rotation: &SecretRotation,
+        items: &[SecretRotationItem],
+    ) -> RepoResult<SecretPlanOutcome>;
+    /// Cria a rotação (sem plano). `Conflict` se a fonte já tem rotação ativa e a
+    /// nova também é ativa.
+    async fn insert(
+        &self,
+        rotation: &SecretRotation,
+        items: &[SecretRotationItem],
+    ) -> RepoResult<()>;
+    async fn get(
+        &self,
+        id: SecretRotationId,
+    ) -> RepoResult<Option<(SecretRotation, Vec<SecretRotationItem>)>>;
+    async fn update(&self, rotation: &SecretRotation) -> RepoResult<()>;
+    async fn update_item(&self, item: &SecretRotationItem) -> RepoResult<()>;
+    /// Rotações da fonte, mais recentes primeiro.
+    async fn list(
+        &self,
+        source: SecretSourceId,
+        page: u32,
+        per_page: u32,
+    ) -> RepoResult<Page<SecretRotation>>;
+    /// Rotação mais recente de cada fonte.
+    async fn latest_by_source(&self) -> RepoResult<Vec<SecretRotation>>;
+    /// A fonte tem rotação `pending|running`?
+    async fn has_active(&self, source: SecretSourceId) -> RepoResult<bool>;
+    /// Rotações e itens `pending|running` → `interrupted`.
+    async fn interrupt_unfinished(&self, now: DateTime<Utc>) -> RepoResult<u64>;
 }

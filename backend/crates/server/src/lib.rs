@@ -11,12 +11,13 @@ use application::dashboard::DashboardService;
 use application::history::HistoryService;
 use application::inventory::InventoryService;
 use application::logs::LogsService;
-use application::ports::{Clock, OperationRepository, SystemClock};
+use application::ports::{Clock, OperationRepository, SecretRotationRepository, SystemClock};
 use application::power::{PowerConfig, PowerService};
 use application::projects::ProjectService;
 use application::railway::RailwayGateway;
 use application::scheduled_actions::ScheduledActionService;
 use application::schedules::{ScheduleService, SchedulerConfig, SchedulerService};
+use application::secrets::{SecretRotationService, SecretsConfig};
 use application::users::UserService;
 use infrastructure::crypto::XChaChaCipher;
 use infrastructure::railway::{RailwayClient, Transport, TransportConfig};
@@ -115,6 +116,21 @@ pub fn build_state(
         credentials.clone(),
         railway.clone(),
     ));
+    let secrets = Arc::new(SecretRotationService::new(
+        Arc::new(SqliteSecretSources::new(pool.clone())),
+        Arc::new(SqliteSecretRotations::new(pool.clone())),
+        projects_repo.clone(),
+        inventory_repo.clone(),
+        credentials.clone(),
+        railway.clone(),
+        clock.clone(),
+        SecretsConfig {
+            plan_ttl: o.plan_ttl,
+            poll_interval: o.poll_interval,
+            poll_max_interval: o.poll_max_interval,
+            ..SecretsConfig::default()
+        },
+    ));
     let scheduler = Arc::new(SchedulerService::new(
         schedules.clone(),
         scheduled_actions.clone(),
@@ -123,6 +139,7 @@ pub fn build_state(
         inventory_repo.clone(),
         credentials.clone(),
         power.clone(),
+        secrets.clone(),
         clock.clone(),
         SchedulerConfig {
             tick: config.scheduler.tick,
@@ -177,6 +194,7 @@ pub fn build_state(
         schedules,
         scheduled_actions,
         logs,
+        secrets,
         scheduler,
         users,
         sessions,
@@ -191,12 +209,19 @@ pub fn build_state(
     }
 }
 
-/// Recuperação após reinício: itens não finalizados viram `interrupted`.
+/// Recuperação após reinício: itens de operações e rotações de segredo não
+/// finalizados viram `interrupted` (nunca são retomados automaticamente).
 pub async fn recover(pool: &SqlitePool) -> Result<u64, String> {
-    SqliteOperations::new(pool.clone())
-        .interrupt_unfinished(chrono::Utc::now())
+    let now = chrono::Utc::now();
+    let operations = SqliteOperations::new(pool.clone())
+        .interrupt_unfinished(now)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let rotations = SqliteSecretRotations::new(pool.clone())
+        .interrupt_unfinished(now)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(operations + rotations)
 }
 
 /// Agendador em segundo plano: marca eventos órfãos ao subir e avalia as agendas a

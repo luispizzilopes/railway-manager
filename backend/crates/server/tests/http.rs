@@ -1846,3 +1846,161 @@ async fn custos_com_rate_limit_respondem_429() {
     );
     assert_eq!(reply.json["details"]["retry_after_secs"], json!(12));
 }
+
+// ---------- rotação de segredos (change add-secret-rotation) ----------
+
+#[tokio::test]
+async fn rotacao_de_segredo_pela_api_sem_expor_valores() {
+    let app = app().await;
+    app.with_credential().await;
+    let project = app.seed().await;
+    app.railway
+        .add_service(1, 22, "Postgres")
+        .add_running(1, 10, 22, 102)
+        .with_image(10, 22, "ghcr.io/railwayapp-templates/postgres-ssl:16")
+        .with_variable(10, 22, "PGPASSWORD", "senha-velha-http");
+
+    let candidates = app
+        .get(&format!("/api/projects/{project}/secret-candidates"))
+        .await;
+    assert_eq!(candidates.status, StatusCode::OK, "{}", candidates.text);
+    let db = candidates.json[0]["databases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["name"] == "Postgres")
+        .unwrap()
+        .clone();
+    assert_eq!(db["suggested_engine"], "postgres");
+
+    let body = json!({
+        "project_id": project,
+        "railway_environment_id": rid::<String>(10),
+        "kind": "database",
+        "railway_service_id": rid::<String>(22),
+        "engine": "postgres",
+    });
+    let created = app.post("/api/secret-sources", body.clone()).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let source = created.json["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        app.post("/api/secret-sources", body).await.status,
+        StatusCode::CONFLICT
+    );
+
+    let instances = app.get(&format!("/api/projects/{project}/instances")).await;
+    let api = instances.json["instances"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["service"]["name"] == "api")
+        .unwrap()["instance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let bindings = format!("/api/secret-sources/{source}/bindings");
+    let bad = app
+        .post(
+            &bindings,
+            json!({ "service_instance_id": api, "variable_name": "X", "mode": "template",
+                    "template": "Password=fixa" }),
+        )
+        .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.text);
+    let binding = json!({
+        "service_instance_id": api,
+        "variable_name": "ConnectionStrings__DefaultConnection",
+        "mode": "template",
+        "template": "Host=db;Password={{password}}",
+    });
+    let created = app.post(&bindings, binding.clone()).await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    assert_eq!(
+        app.post(&bindings, binding).await.status,
+        StatusCode::CONFLICT
+    );
+
+    let schedule = app
+        .call(
+            "PATCH",
+            &format!("/api/secret-sources/{source}"),
+            Some(json!({ "schedule": { "interval_days": 30, "enabled": true } })),
+        )
+        .await;
+    assert_eq!(schedule.status, StatusCode::OK, "{}", schedule.text);
+    assert_eq!(schedule.json["schedule"]["interval_days"], 30);
+
+    let plan = app
+        .post(
+            &format!("/api/secret-sources/{source}/plan"),
+            json!({ "kind": "rotate" }),
+        )
+        .await;
+    assert_eq!(plan.status, StatusCode::OK, "{}", plan.text);
+    assert_eq!(plan.json["bindings"][0]["redeploy"], "redeploy");
+    let started = app
+        .post(
+            "/api/secret-rotations",
+            json!({ "plan_id": plan.json["id"] }),
+        )
+        .await;
+    assert_eq!(started.status, StatusCode::ACCEPTED, "{}", started.text);
+    let rotation = started.json["rotation_id"].as_str().unwrap().to_owned();
+    let mut done = Value::Null;
+    for _ in 0..100 {
+        let reply = app.get(&format!("/api/secret-rotations/{rotation}")).await;
+        if reply.json["done"] == json!(true) {
+            done = reply.json;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(done["rotation"]["status"], "succeeded", "{done}");
+    assert_eq!(done["items"][0]["redeploy_result"], "succeeded");
+    let reused = app
+        .post(
+            "/api/secret-rotations",
+            json!({ "plan_id": plan.json["id"] }),
+        )
+        .await;
+    assert_eq!(reused.status, StatusCode::CONFLICT);
+
+    let list = app.get("/api/secret-sources").await;
+    assert_eq!(list.json[0]["binding_count"], 1);
+    assert_eq!(list.json[0]["last_rotation"]["status"], "succeeded");
+    let history = app
+        .get(&format!("/api/secret-sources/{source}/rotations"))
+        .await;
+    assert_eq!(history.json["total"], 1);
+    app.get(&format!("/api/secret-sources/{source}")).await;
+
+    let new = app.railway.variable(10, 22, "PGPASSWORD").unwrap();
+    assert_eq!(
+        app.railway
+            .variable(10, 20, "ConnectionStrings__DefaultConnection")
+            .unwrap(),
+        format!("Host=db;Password={new}")
+    );
+    for body in app.bodies.lock().unwrap().iter() {
+        assert!(!body.contains(&new), "senha nova vazou em: {body}");
+        assert!(
+            !body.contains("senha-velha-http"),
+            "senha antiga vazou em: {body}"
+        );
+    }
+    app.assert_token_never_leaked();
+
+    // Operator não vê nem rotaciona segredos.
+    app.user_session("otto", "operator").await;
+    assert_eq!(
+        app.get("/api/secret-sources").await.status,
+        StatusCode::FORBIDDEN
+    );
+    let denied = app
+        .post(
+            &format!("/api/secret-sources/{source}/plan"),
+            json!({ "kind": "rotate" }),
+        )
+        .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+}

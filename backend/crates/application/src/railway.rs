@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use domain::costs::UsageAmount;
 use domain::deployment::Deployment;
 use domain::ids::{
-    RailwayDeploymentId, RailwayEnvironmentId, RailwayProjectId, RailwayServiceId,
+    RailwayBucketId, RailwayDeploymentId, RailwayEnvironmentId, RailwayProjectId, RailwayServiceId,
     RailwayWorkspaceId,
 };
 use domain::logs::{LogLine, LogQuery};
@@ -35,6 +35,72 @@ impl fmt::Debug for RailwayToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("RailwayToken([REDACTED])")
     }
+}
+
+/// Valor sensível lido ou gravado no Railway (senha, chave, variável). `Debug` não
+/// revela o valor; nunca é persistido nem logado.
+#[derive(Clone)]
+pub struct SecretValue(SecretString);
+
+impl SecretValue {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self(SecretString::from(value.into()))
+    }
+
+    pub fn expose(&self) -> &str {
+        self.0.expose_secret()
+    }
+}
+
+impl fmt::Debug for SecretValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretValue([REDACTED])")
+    }
+}
+
+impl PartialEq for SecretValue {
+    fn eq(&self, other: &Self) -> bool {
+        self.expose() == other.expose()
+    }
+}
+
+/// Variáveis de uma instância (nome → valor).
+pub type VariableMap = std::collections::HashMap<String, SecretValue>;
+
+/// Chaves S3 de um bucket num ambiente.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BucketKeys {
+    pub access_key_id: SecretValue,
+    pub secret_access_key: SecretValue,
+}
+
+/// Resposta do reset de senha de banco.
+#[derive(Debug, Clone)]
+pub struct DatabaseReset {
+    pub new_password: SecretValue,
+    /// Cluster HA: a senha só vale depois que o progresso indicar `DONE`.
+    pub in_progress: bool,
+}
+
+/// Progresso da rotação de senha num cluster HA.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RotationProgress {
+    pub phase: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RailwayBucket {
+    pub id: RailwayBucketId,
+    pub name: String,
+}
+
+/// Serviço de um ambiente com a imagem de origem (vazia para serviços de repositório).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RailwayServiceImage {
+    pub service_id: RailwayServiceId,
+    pub service_name: String,
+    pub image: Option<String>,
 }
 
 /// Classificação de falhas da integração (spec `railway-api-integration`).
@@ -254,4 +320,86 @@ pub trait RailwayGateway: Send + Sync {
     ) -> RailwayResult<BillingPeriod>;
 
     fn rate_limit_status(&self) -> RateLimitStatus;
+
+    // Rotação de segredos (change add-secret-rotation).
+
+    /// Variáveis da instância; `unrendered` mantém as referências `${{...}}`.
+    /// Somente leitura.
+    async fn service_variables(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+        unrendered: bool,
+    ) -> RailwayResult<VariableMap>;
+
+    /// Buckets não excluídos do projeto. Somente leitura.
+    async fn list_buckets(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+    ) -> RailwayResult<Vec<RailwayBucket>>;
+
+    /// Serviços do ambiente com a imagem de origem. Somente leitura.
+    async fn service_images(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+    ) -> RailwayResult<Vec<RailwayServiceImage>>;
+
+    /// Chaves atuais do bucket no ambiente (o par mais recente); `None` se não há.
+    /// Somente leitura.
+    async fn bucket_keys(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        bucket: &RailwayBucketId,
+    ) -> RailwayResult<Option<BucketKeys>>;
+
+    /// `databasePasswordReset`. Nunca é repetida.
+    async fn reset_database_password(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+        database_type: &str,
+    ) -> RailwayResult<DatabaseReset>;
+
+    /// Progresso da rotação HA; `None` quando nenhuma está em andamento. Somente leitura.
+    async fn database_rotation_progress(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+    ) -> RailwayResult<Option<RotationProgress>>;
+
+    /// `bucketCredentialsReset(redeployDependents: false)`. Nunca é repetida.
+    async fn reset_bucket_keys(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        bucket: &RailwayBucketId,
+    ) -> RailwayResult<BucketKeys>;
+
+    /// `variableUpsert(skipDeploys: true)`. Nunca é repetida.
+    async fn upsert_variable(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+        name: &str,
+        value: &SecretValue,
+    ) -> RailwayResult<()>;
+
+    /// `serviceInstanceRedeploy`. Nunca é repetida.
+    async fn redeploy_service_instance(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+    ) -> RailwayResult<()>;
 }

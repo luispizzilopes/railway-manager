@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use domain::costs::{UsageAmount, UsageMeasure};
 use domain::deployment::{Deployment, DeploymentStatus};
 use domain::ids::{
-    RailwayDeploymentId, RailwayEnvironmentId, RailwayProjectId, RailwayServiceId,
+    RailwayBucketId, RailwayDeploymentId, RailwayEnvironmentId, RailwayProjectId, RailwayServiceId,
     RailwayWorkspaceId,
 };
 use domain::logs::{LogLine, LogQuery};
@@ -70,6 +70,19 @@ struct State {
     billing_periods: HashMap<RailwayWorkspaceId, BillingPeriod>,
     /// Falha persistente nas consultas de uso de um projeto.
     fail_usage: HashMap<RailwayProjectId, RailwayError>,
+    /// Variáveis por instância (o fake não distingue valor renderizado).
+    variables: HashMap<(RailwayEnvironmentId, RailwayServiceId), HashMap<String, String>>,
+    images: HashMap<(RailwayEnvironmentId, RailwayServiceId), String>,
+    buckets: HashMap<RailwayProjectId, Vec<RailwayBucket>>,
+    bucket_keys: HashMap<(RailwayEnvironmentId, RailwayBucketId), (String, String)>,
+    /// Fases restantes de uma rotação HA após o reset.
+    ha_phases: HashMap<(RailwayEnvironmentId, RailwayServiceId), VecDeque<RotationProgress>>,
+    ha_running: HashMap<(RailwayEnvironmentId, RailwayServiceId), VecDeque<RotationProgress>>,
+    /// Operações (nome do método) aplicadas que respondem como "resultado incerto".
+    uncertain_ops: HashSet<String>,
+    /// Variáveis cuja gravação falha sempre (nome da variável).
+    fail_variable: HashMap<String, RailwayError>,
+    next_secret: u32,
 }
 
 pub struct FakeRailway {
@@ -400,6 +413,105 @@ impl FakeRailway {
     pub fn set_rate_limit(&self, status: RateLimitStatus) -> &Self {
         self.lock().rate_limit = status;
         self
+    }
+
+    /// Variável de uma instância (cria a instância de variáveis se preciso).
+    pub fn with_variable(&self, env: u32, service: u32, name: &str, value: &str) -> &Self {
+        self.lock()
+            .variables
+            .entry((rid(env), rid(service)))
+            .or_default()
+            .insert(name.into(), value.into());
+        self
+    }
+
+    pub fn variable(&self, env: u32, service: u32, name: &str) -> Option<String> {
+        self.lock()
+            .variables
+            .get(&(rid(env), rid(service)))
+            .and_then(|v| v.get(name).cloned())
+    }
+
+    /// Imagem de origem da instância.
+    pub fn with_image(&self, env: u32, service: u32, image: &str) -> &Self {
+        self.lock()
+            .images
+            .insert((rid(env), rid(service)), image.into());
+        self
+    }
+
+    pub fn with_bucket(
+        &self,
+        project: u32,
+        env: u32,
+        bucket: u32,
+        name: &str,
+        keys: (&str, &str),
+    ) -> &Self {
+        let mut s = self.lock();
+        s.buckets
+            .entry(rid(project))
+            .or_default()
+            .push(RailwayBucket {
+                id: rid(bucket),
+                name: name.into(),
+            });
+        s.bucket_keys
+            .insert((rid(env), rid(bucket)), (keys.0.into(), keys.1.into()));
+        self
+    }
+
+    pub fn bucket_keys_of(&self, env: u32, bucket: u32) -> Option<(String, String)> {
+        self.lock()
+            .bucket_keys
+            .get(&(rid(env), rid(bucket)))
+            .cloned()
+    }
+
+    /// O próximo reset de senha do banco é de um cluster HA que passa pelas fases.
+    pub fn with_ha_rotation(
+        &self,
+        env: u32,
+        service: u32,
+        phases: &[(&str, Option<&str>)],
+    ) -> &Self {
+        self.lock().ha_phases.insert(
+            (rid(env), rid(service)),
+            phases
+                .iter()
+                .map(|(phase, error)| RotationProgress {
+                    phase: (*phase).into(),
+                    error: error.map(str::to_owned),
+                })
+                .collect(),
+        );
+        self
+    }
+
+    /// A operação (nome do método) é aplicada, mas a resposta se perde (timeout).
+    pub fn uncertain_op(&self, operation: &str) -> &Self {
+        self.lock().uncertain_ops.insert(operation.into());
+        self
+    }
+
+    /// Gravações da variável `name` sempre falham com o erro.
+    pub fn fail_variable(&self, name: &str, err: RailwayError) -> &Self {
+        self.lock().fail_variable.insert(name.into(), err);
+        self
+    }
+
+    /// Chamadas da rotação de segredos que alteram o Railway.
+    pub fn secret_mutations(&self) -> Vec<String> {
+        const NAMES: [&str; 4] = [
+            "reset_database_password",
+            "reset_bucket_keys",
+            "upsert_variable",
+            "redeploy_service_instance",
+        ];
+        self.calls()
+            .into_iter()
+            .filter(|c| NAMES.iter().any(|n| c.starts_with(n)))
+            .collect()
     }
 
     pub fn calls(&self) -> Vec<String> {
@@ -819,6 +931,212 @@ impl RailwayGateway for FakeRailway {
 
     fn rate_limit_status(&self) -> RateLimitStatus {
         self.lock().rate_limit.clone()
+    }
+
+    async fn service_variables(
+        &self,
+        token: &RailwayToken,
+        _project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+        unrendered: bool,
+    ) -> RailwayResult<VariableMap> {
+        self.enter(
+            format!("service_variables({environment},{service},{unrendered})"),
+            token,
+        )?;
+        Ok(self
+            .lock()
+            .variables
+            .get(&(environment.clone(), service.clone()))
+            .map(|vars| {
+                vars.iter()
+                    .map(|(k, v)| (k.clone(), SecretValue::new(v.clone())))
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    async fn list_buckets(
+        &self,
+        token: &RailwayToken,
+        project: &RailwayProjectId,
+    ) -> RailwayResult<Vec<RailwayBucket>> {
+        self.enter(format!("list_buckets({project})"), token)?;
+        Ok(self
+            .lock()
+            .buckets
+            .get(project)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    async fn service_images(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+    ) -> RailwayResult<Vec<RailwayServiceImage>> {
+        self.enter(format!("service_images({environment})"), token)?;
+        let s = self.lock();
+        let mut out: Vec<_> = s
+            .instances
+            .iter()
+            .filter(|((env, _), _)| env == environment)
+            .map(|((env, service), inst)| RailwayServiceImage {
+                service_id: service.clone(),
+                service_name: inst.service_name.clone(),
+                image: s.images.get(&(env.clone(), service.clone())).cloned(),
+            })
+            .collect();
+        out.sort_by(|a, b| a.service_id.cmp(&b.service_id));
+        Ok(out)
+    }
+
+    async fn bucket_keys(
+        &self,
+        token: &RailwayToken,
+        _project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        bucket: &RailwayBucketId,
+    ) -> RailwayResult<Option<BucketKeys>> {
+        self.enter(format!("bucket_keys({environment},{bucket})"), token)?;
+        Ok(self
+            .lock()
+            .bucket_keys
+            .get(&(environment.clone(), bucket.clone()))
+            .map(|(ak, sk)| BucketKeys {
+                access_key_id: SecretValue::new(ak.clone()),
+                secret_access_key: SecretValue::new(sk.clone()),
+            }))
+    }
+
+    async fn reset_database_password(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+        database_type: &str,
+    ) -> RailwayResult<DatabaseReset> {
+        self.enter(
+            format!("reset_database_password({environment},{service},{database_type})"),
+            token,
+        )?;
+        let mut s = self.lock();
+        s.next_secret += 1;
+        let new = format!("nova-senha-{}", s.next_secret);
+        let key = (environment.clone(), service.clone());
+        // Como o Railway: troca a senha nas variáveis do próprio serviço de banco.
+        let vars = s.variables.entry(key.clone()).or_default();
+        let old = domain::secrets::DatabaseEngine::ALL
+            .iter()
+            .flat_map(|e| e.password_variables())
+            .find_map(|name| vars.get(*name).cloned());
+        if let Some(old) = old.filter(|o| !o.is_empty()) {
+            for value in vars.values_mut() {
+                *value = value.replace(&old, &new);
+            }
+        }
+        let in_progress = match s.ha_phases.remove(&key) {
+            Some(phases) => {
+                s.ha_running.insert(key, phases);
+                true
+            }
+            None => false,
+        };
+        if s.uncertain_ops.contains("reset_database_password") {
+            return Err(RailwayError::Uncertain("databasePasswordReset".into()));
+        }
+        Ok(DatabaseReset {
+            new_password: SecretValue::new(new),
+            in_progress,
+        })
+    }
+
+    async fn database_rotation_progress(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+    ) -> RailwayResult<Option<RotationProgress>> {
+        self.enter(
+            format!("database_rotation_progress({environment},{service})"),
+            token,
+        )?;
+        let mut s = self.lock();
+        let key = (environment.clone(), service.clone());
+        let Some(phases) = s.ha_running.get_mut(&key) else {
+            return Ok(None);
+        };
+        let next = phases.pop_front();
+        if phases.is_empty() {
+            s.ha_running.remove(&key);
+        }
+        Ok(next)
+    }
+
+    async fn reset_bucket_keys(
+        &self,
+        token: &RailwayToken,
+        _project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        bucket: &RailwayBucketId,
+    ) -> RailwayResult<BucketKeys> {
+        self.enter(format!("reset_bucket_keys({environment},{bucket})"), token)?;
+        let mut s = self.lock();
+        let key = (environment.clone(), bucket.clone());
+        if !s.bucket_keys.contains_key(&key) {
+            return Err(RailwayError::NotFound(format!("bucket {bucket}")));
+        }
+        s.next_secret += 1;
+        let keys = (
+            format!("AK{}", s.next_secret),
+            format!("SK-nova-{}", s.next_secret),
+        );
+        s.bucket_keys.insert(key, keys.clone());
+        if s.uncertain_ops.contains("reset_bucket_keys") {
+            return Err(RailwayError::Uncertain("bucketCredentialsReset".into()));
+        }
+        Ok(BucketKeys {
+            access_key_id: SecretValue::new(keys.0),
+            secret_access_key: SecretValue::new(keys.1),
+        })
+    }
+
+    async fn upsert_variable(
+        &self,
+        token: &RailwayToken,
+        _project: &RailwayProjectId,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+        name: &str,
+        value: &SecretValue,
+    ) -> RailwayResult<()> {
+        self.enter(
+            format!("upsert_variable({environment},{service},{name})"),
+            token,
+        )?;
+        let mut s = self.lock();
+        if let Some(err) = s.fail_variable.get(name) {
+            return Err(err.clone());
+        }
+        s.variables
+            .entry((environment.clone(), service.clone()))
+            .or_default()
+            .insert(name.to_owned(), value.expose().to_owned());
+        Ok(())
+    }
+
+    async fn redeploy_service_instance(
+        &self,
+        token: &RailwayToken,
+        environment: &RailwayEnvironmentId,
+        service: &RailwayServiceId,
+    ) -> RailwayResult<()> {
+        self.enter(
+            format!("redeploy_service_instance({environment},{service})"),
+            token,
+        )?;
+        Ok(())
     }
 }
 

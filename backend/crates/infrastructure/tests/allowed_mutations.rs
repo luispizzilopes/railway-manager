@@ -1,9 +1,36 @@
-//! Guarda: os `.graphql` só podem declarar as mutations de desligar/iniciar.
+//! Guarda: os `.graphql` só podem declarar as mutations de desligar/iniciar e as da
+//! rotação de segredos, com as salvaguardas de cada uma.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
-const ALLOWED: [&str; 3] = ["deploymentRemove", "deploymentStop", "deploymentRedeploy"];
+const ALLOWED: [&str; 7] = [
+    "deploymentRemove",
+    "deploymentStop",
+    "deploymentRedeploy",
+    "databasePasswordReset",
+    "bucketCredentialsReset",
+    "variableUpsert",
+    "serviceInstanceRedeploy",
+];
+
+/// Argumentos literais obrigatórios por mutation: gravar variável nunca dispara deploy
+/// e o reset do bucket nunca redeploya dependentes não vinculados.
+const REQUIRED_ARGS: [(&str, &str); 2] = [
+    ("variableUpsert", "skipDeploys: true"),
+    ("bucketCredentialsReset", "redeployDependents: false"),
+];
+
+/// Viola alguma salvaguarda de `REQUIRED_ARGS`? Retorna a mutation em falta.
+fn missing_required_arg(source: &str) -> Option<&'static str> {
+    let fields = mutation_fields(source);
+    let compact = |s: &str| s.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let doc = compact(&strip(source));
+    REQUIRED_ARGS
+        .iter()
+        .find(|(field, arg)| fields.iter().any(|f| f == field) && !doc.contains(&compact(arg)))
+        .map(|(field, _)| *field)
+}
 
 /// Remove comentários (`# ...`) e strings, preservando a estrutura de chaves.
 fn strip(source: &str) -> String {
@@ -104,6 +131,13 @@ fn somente_mutations_permitidas() {
         }
     }
     assert!(files >= 13, "esperava os .graphql em {}", dir.display());
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "graphql") {
+            let source = std::fs::read_to_string(&path).unwrap();
+            assert_eq!(missing_required_arg(&source), None, "{}", path.display());
+        }
+    }
     assert_eq!(found, ALLOWED.iter().map(|s| s.to_string()).collect());
 }
 
@@ -151,4 +185,49 @@ fn consultas_de_custo_sao_somente_leitura() {
         );
         assert!(strip(&source).trim_start().starts_with("query"), "{name}");
     }
+}
+
+#[test]
+fn exclusao_ou_substituicao_de_variaveis_e_proibida() {
+    for doc in [
+        "mutation D($input: VariableDeleteInput!) { variableDelete(input: $input) }",
+        "mutation C($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }",
+    ] {
+        let fields = mutation_fields(doc);
+        assert_eq!(fields.len(), 1);
+        assert!(!ALLOWED.contains(&fields[0].as_str()), "{doc}");
+    }
+}
+
+#[test]
+fn gravacao_de_variavel_exige_pular_deploy() {
+    let without = r#"
+        mutation V($p: String!, $e: String!, $s: String!, $n: String!, $v: String!) {
+          variableUpsert(input: { projectId: $p, environmentId: $e, serviceId: $s, name: $n, value: $v })
+        }
+    "#;
+    assert_eq!(missing_required_arg(without), Some("variableUpsert"));
+    // Comentário não conta como argumento.
+    let commented = r#"
+        # skipDeploys: true
+        mutation V($input: VariableUpsertInput!) { variableUpsert(input: $input) }
+    "#;
+    assert_eq!(missing_required_arg(commented), Some("variableUpsert"));
+    let with = r#"
+        mutation V($p: String!, $e: String!, $s: String!, $n: String!, $v: String!) {
+          variableUpsert(input: { projectId: $p, environmentId: $e, serviceId: $s,
+                                  name: $n, value: $v, skipDeploys:   true })
+        }
+    "#;
+    assert_eq!(missing_required_arg(with), None);
+}
+
+#[test]
+fn reset_de_bucket_nao_redeploya_dependentes() {
+    let doc = r#"
+        mutation B($p: String!, $e: String!, $b: String!) {
+          bucketCredentialsReset(projectId: $p, environmentId: $e, bucketId: $b, redeployDependents: true) { accessKeyId }
+        }
+    "#;
+    assert_eq!(missing_required_arg(doc), Some("bucketCredentialsReset"));
 }

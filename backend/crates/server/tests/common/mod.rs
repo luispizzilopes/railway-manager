@@ -12,6 +12,7 @@ use application::projects::ProjectService;
 use application::railway::RailwayToken;
 use application::scheduled_actions::ScheduledActionService;
 use application::schedules::{ScheduleService, SchedulerConfig, SchedulerService};
+use application::secrets::{SecretRotationService, SecretsConfig};
 use application::testkit::FakeRailway;
 use application::testkit::ManualClock;
 use domain::credential::CredentialKind;
@@ -33,6 +34,7 @@ pub struct Harness {
     pub schedules: Arc<ScheduleService>,
     pub actions: Arc<ScheduledActionService>,
     pub logs: Arc<LogsService>,
+    pub secrets: Arc<SecretRotationService>,
     pub scheduler: Arc<SchedulerService>,
     /// Presente quando o harness usa relógio manual.
     pub clock: Option<Arc<ManualClock>>,
@@ -150,6 +152,16 @@ pub async fn harness_with_clock(
         credentials.clone(),
         railway.clone(),
     ));
+    let secrets = Arc::new(SecretRotationService::new(
+        Arc::new(SqliteSecretSources::new(pool.clone())),
+        Arc::new(SqliteSecretRotations::new(pool.clone())),
+        Arc::new(SqliteProjects::new(pool.clone())),
+        inventory_repo.clone(),
+        credentials.clone(),
+        railway.clone(),
+        clock.clone(),
+        fast_secrets(),
+    ));
     let scheduler = Arc::new(SchedulerService::new(
         schedules.clone(),
         actions.clone(),
@@ -158,6 +170,7 @@ pub async fn harness_with_clock(
         inventory_repo,
         credentials.clone(),
         power.clone(),
+        secrets.clone(),
         clock,
         SchedulerConfig {
             tick: std::time::Duration::from_secs(30),
@@ -174,8 +187,19 @@ pub async fn harness_with_clock(
         schedules,
         actions,
         logs,
+        secrets,
         scheduler,
         clock: None,
+    }
+}
+
+/// Esperas curtas da rotação HA nos testes.
+pub fn fast_secrets() -> SecretsConfig {
+    SecretsConfig {
+        plan_ttl: std::time::Duration::from_secs(300),
+        poll_interval: std::time::Duration::from_millis(1),
+        poll_max_interval: std::time::Duration::from_millis(5),
+        ha_timeout: std::time::Duration::from_millis(500),
     }
 }
 

@@ -1,0 +1,18 @@
+# Somente leitura: buckets do projeto, para cadastrar fontes de segredo.
+query ProjectBuckets($id: String!, $first: Int!, $after: String) {
+  project(id: $id) {
+    buckets(first: $first, after: $after) {
+      edges {
+        node {
+          id
+          name
+          deletedAt
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}

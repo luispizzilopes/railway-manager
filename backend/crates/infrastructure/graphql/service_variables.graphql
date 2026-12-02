@@ -1,0 +1,14 @@
+# Somente leitura: variáveis de uma instância. Os valores nunca são logados.
+query ServiceVariables(
+  $projectId: String!
+  $environmentId: String!
+  $serviceId: String!
+  $unrendered: Boolean!
+) {
+  variables(
+    projectId: $projectId
+    environmentId: $environmentId
+    serviceId: $serviceId
+    unrendered: $unrendered
+  )
+}

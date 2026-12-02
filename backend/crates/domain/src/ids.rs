@@ -62,6 +62,11 @@ internal_id!(ScheduleId);
 internal_id!(ScheduleRunId);
 internal_id!(ScheduledActionId);
 internal_id!(UserId);
+internal_id!(SecretSourceId);
+internal_id!(SecretBindingId);
+internal_id!(SecretPlanId);
+internal_id!(SecretRotationId);
+internal_id!(SecretRotationItemId);
 
 macro_rules! railway_id {
     ($(#[$doc:meta])* $name:ident, $label:literal) => {
@@ -121,6 +126,7 @@ railway_id!(RailwayProjectId, "Railway Project ID");
 railway_id!(RailwayEnvironmentId, "Railway Environment ID");
 railway_id!(RailwayServiceId, "Railway Service ID");
 railway_id!(RailwayDeploymentId, "Railway Deployment ID");
+railway_id!(RailwayBucketId, "Railway Bucket ID");
 
 #[cfg(test)]
 mod tests {

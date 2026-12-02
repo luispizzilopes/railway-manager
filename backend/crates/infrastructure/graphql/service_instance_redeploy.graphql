@@ -1,0 +1,4 @@
+# Redeploy da instância com as variáveis atuais.
+mutation ServiceInstanceRedeploy($environmentId: String!, $serviceId: String!) {
+  serviceInstanceRedeploy(environmentId: $environmentId, serviceId: $serviceId)
+}

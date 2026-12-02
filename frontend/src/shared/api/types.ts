@@ -522,3 +522,156 @@ export interface CostReport {
   totals: { current: number; estimated: number; by_resource: ResourceBreakdown }
   projects: ProjectCost[]
 }
+
+// ---------- Rotação de segredos ----------
+
+export type DatabaseEngine = 'postgres' | 'mysql' | 'redis' | 'mongo'
+export type SecretField = 'password' | 'access_key_id' | 'secret_access_key'
+export type BindingMode = 'value' | 'template' | 'replace'
+export type RotationKind = 'rotate' | 'reapply'
+export type RotationTrigger = 'manual' | 'schedule'
+export type RotationStatus = 'pending' | 'running' | 'succeeded' | 'partially_failed' | 'failed' | 'skipped' | 'interrupted'
+export type StepResult = 'pending' | 'succeeded' | 'failed' | 'skipped' | 'interrupted'
+export type RedeployDecision = 'redeploy' | 'skip_not_running' | 'skip_unknown'
+
+export type SourceTarget =
+  | { kind: 'database'; railway_service_id: Uuid; engine: DatabaseEngine }
+  | { kind: 'bucket'; railway_bucket_id: Uuid }
+
+export interface RotationSchedule {
+  interval_days: number
+  enabled: boolean
+  next_rotation_at: Iso | null
+}
+
+export interface SecretSource {
+  id: Uuid
+  project_id: Uuid
+  environment_id: Uuid
+  display_name: string
+  target: SourceTarget
+  schedule: RotationSchedule | null
+  created_at: Iso
+  updated_at: Iso
+}
+
+export interface SecretRotation {
+  id: Uuid
+  source_id: Uuid | null
+  source_name: string
+  project_name: string
+  environment_name: string
+  target: SourceTarget
+  kind: RotationKind
+  trigger: RotationTrigger
+  requested_by: string
+  status: RotationStatus
+  error_message: string | null
+  created_at: Iso
+  started_at: Iso | null
+  finished_at: Iso | null
+}
+
+export interface SecretRotationItem {
+  id: Uuid
+  binding_id: Uuid | null
+  service_instance_id: Uuid | null
+  project_name: string
+  service_name: string
+  environment_name: string
+  variable_name: string
+  mode: BindingMode
+  write_result: StepResult
+  redeploy_result: StepResult
+  error_message: string | null
+}
+
+export interface SourceSummary extends SecretSource {
+  project_name: string
+  environment_name: string
+  railway_environment_id: Uuid
+  binding_count: number
+  last_rotation: SecretRotation | null
+}
+
+export interface BindingSpecInput {
+  service_instance_id: Uuid
+  variable_name: string
+  mode: BindingMode
+  field?: SecretField | null
+  template?: string | null
+}
+
+export interface SecretBinding {
+  id: Uuid
+  source_id: Uuid
+  service_instance_id: Uuid
+  variable_name: string
+  mode: BindingMode
+  field: SecretField | null
+  template: string | null
+}
+
+export interface BindingView extends SecretBinding {
+  project_name: string
+  service_name: string
+  environment_name: string
+  observed_state: ObservedState
+}
+
+export interface SourceDetail extends SourceSummary {
+  bindings: BindingView[]
+}
+
+export interface PlanBinding {
+  binding_id: Uuid
+  service_instance_id: Uuid
+  project_name: string
+  service_name: string
+  environment_name: string
+  variable_name: string
+  mode: BindingMode
+  current_state: ObservedState
+  redeploy: RedeployDecision
+  warning: string | null
+}
+
+export interface SecretPlan {
+  id: Uuid
+  source_id: Uuid
+  kind: RotationKind
+  bindings: PlanBinding[]
+  warnings: string[]
+  created_at: Iso
+  expires_at: Iso
+}
+
+export interface RotationDetail {
+  rotation: SecretRotation
+  items: SecretRotationItem[]
+  done: boolean
+}
+
+export interface DatabaseCandidate {
+  railway_service_id: Uuid
+  name: string
+  image: string | null
+  suggested_engine: DatabaseEngine | null
+}
+
+export interface EnvironmentCandidates {
+  railway_environment_id: Uuid
+  name: string
+  databases: DatabaseCandidate[]
+  buckets: { id: Uuid; name: string }[]
+}
+
+export interface NewSecretSource {
+  project_id: Uuid
+  railway_environment_id: Uuid
+  display_name?: string | null
+  kind: 'database' | 'bucket'
+  railway_service_id?: Uuid
+  engine?: DatabaseEngine
+  railway_bucket_id?: Uuid
+}

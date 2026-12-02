@@ -4,6 +4,7 @@
 import type {
   ApiErrorBody,
   AssignableRole,
+  BindingSpecInput,
   CostReport,
   Credential,
   CredentialKind,
@@ -11,6 +12,7 @@ import type {
   DiscoveredEnvironment,
   DiscoveredWorkspace,
   Environment,
+  EnvironmentCandidates,
   HistoryEntry,
   HistoryFilters,
   InstanceImportReport,
@@ -34,6 +36,15 @@ import type {
   ScheduledAction,
   ScheduledActionInput,
   ScheduledActionStatus,
+  NewSecretSource,
+  RotationDetail,
+  RotationKind,
+  SecretBinding,
+  SecretPlan,
+  SecretRotation,
+  SecretSource,
+  SourceDetail,
+  SourceSummary,
   Uuid,
 } from './types'
 
@@ -110,6 +121,27 @@ export const api = {
 
   dashboard: () => get<Dashboard>('/api/dashboard'),
   refresh: () => post<{ report: RefreshReport }>('/api/dashboard/refresh'),
+
+  secretSources: () => get<SourceSummary[]>('/api/secret-sources'),
+  secretSource: (id: Uuid) => get<SourceDetail>(`/api/secret-sources/${id}`),
+  secretCandidates: (project: Uuid) => get<EnvironmentCandidates[]>(`/api/projects/${project}/secret-candidates`),
+  createSecretSource: (input: NewSecretSource) => post<SecretSource>('/api/secret-sources', input),
+  updateSecretSource: (
+    id: Uuid,
+    input: { display_name?: string; schedule?: { interval_days: number; enabled: boolean } | null },
+  ) => request<SecretSource>('PATCH', `/api/secret-sources/${id}`, input),
+  removeSecretSource: (id: Uuid) => request<void>('DELETE', `/api/secret-sources/${id}`),
+  addSecretBinding: (source: Uuid, input: BindingSpecInput) =>
+    post<SecretBinding>(`/api/secret-sources/${source}/bindings`, input),
+  updateSecretBinding: (id: Uuid, input: BindingSpecInput) =>
+    request<SecretBinding>('PUT', `/api/secret-bindings/${id}`, input),
+  removeSecretBinding: (id: Uuid) => request<void>('DELETE', `/api/secret-bindings/${id}`),
+  planSecretRotation: (source: Uuid, kind: RotationKind) =>
+    post<SecretPlan>(`/api/secret-sources/${source}/plan`, { kind }),
+  executeSecretRotation: (plan_id: Uuid) => post<{ rotation_id: Uuid }>('/api/secret-rotations', { plan_id }),
+  secretRotation: (id: Uuid) => get<RotationDetail>(`/api/secret-rotations/${id}`),
+  secretRotations: (source: Uuid, page = 1) =>
+    get<Page<SecretRotation>>(`/api/secret-sources/${source}/rotations?page=${page}&per_page=20`),
 
   costs: () => get<CostReport>('/api/costs'),
   refreshCosts: () => post<CostReport>('/api/costs/refresh'),

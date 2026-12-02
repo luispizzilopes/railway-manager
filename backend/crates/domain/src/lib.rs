@@ -10,6 +10,7 @@ pub mod ids;
 pub mod logs;
 pub mod operations;
 pub mod scheduling;
+pub mod secrets;
 
 pub use access::{credential, user};
 pub use operations::{deployment, operation, power, state};

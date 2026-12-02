@@ -23,6 +23,7 @@ use crate::ports::{
 };
 use crate::power::{PowerService, PowerTarget};
 use crate::scheduled_actions::ScheduledActionService;
+use crate::secrets::SecretRotationService;
 
 /// Motivo da pausa automática quando o alvo fica vazio.
 pub const NO_TARGETS: &str = "sem instâncias no alvo";
@@ -448,6 +449,7 @@ pub struct SchedulerService {
     inventory: Arc<dyn InventoryRepository>,
     credentials: Arc<CredentialService>,
     power: Arc<PowerService>,
+    secrets: Arc<SecretRotationService>,
     clock: Arc<dyn Clock>,
     config: SchedulerConfig,
 }
@@ -462,6 +464,7 @@ impl SchedulerService {
         inventory: Arc<dyn InventoryRepository>,
         credentials: Arc<CredentialService>,
         power: Arc<PowerService>,
+        secrets: Arc<SecretRotationService>,
         clock: Arc<dyn Clock>,
         config: SchedulerConfig,
     ) -> Self {
@@ -473,6 +476,7 @@ impl SchedulerService {
             inventory,
             credentials,
             power,
+            secrets,
             clock,
             config,
         }
@@ -509,6 +513,18 @@ impl SchedulerService {
         report.skipped += actions.skipped;
         report.missed += actions.missed;
         report.failed += actions.failed;
+        // Rotações periódicas de segredos: falhas não interrompem as agendas.
+        match self.secrets.process_due(now).await {
+            Ok(due) => {
+                report.executed += due.started;
+                report.skipped += due.skipped;
+                report.failed += due.failed;
+            }
+            Err(err) => {
+                report.failed += 1;
+                tracing::error!(%err, "falha ao processar rotações periódicas de segredos");
+            }
+        }
         Ok(report)
     }
 

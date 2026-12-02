@@ -1,0 +1,23 @@
+# Somente leitura: imagem de origem das instâncias, para sugerir o motor do banco.
+query EnvironmentImages($id: String!, $first: Int!, $after: String) {
+  environment(id: $id) {
+    id
+    deletedAt
+    serviceInstances(first: $first, after: $after) {
+      edges {
+        node {
+          serviceId
+          serviceName
+          deletedAt
+          source {
+            image
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}
