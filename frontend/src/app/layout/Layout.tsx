@@ -16,21 +16,30 @@ import { useTheme } from '@/shared/lib/theme'
 
 /** Chave do rótulo em `nav.*` no catálogo. */
 type NavKey = 'overview' | 'projects' | 'costs' | 'schedules' | 'secrets' | 'history' | 'logs' | 'console' | 'users' | 'settings'
+/** Grupo da tela na barra lateral (chave do título em `nav.groups.*`). */
+type NavGroup = 'operation' | 'monitoring' | 'admin'
 /** `minimum`: papel mínimo para a tela aparecer (o backend recusa os demais com 403). */
-type NavItem = { to: string; label: NavKey; icon: IconName; end?: boolean; minimum?: Role }
+type NavItem = { to: string; label: NavKey; icon: IconName; group: NavGroup; end?: boolean; minimum?: Role }
+
+const GROUPS: NavGroup[] = ['operation', 'monitoring', 'admin']
 
 const NAV: NavItem[] = [
-  { to: '/', label: 'overview', icon: 'overview', end: true },
-  { to: '/projects', label: 'projects', icon: 'projects' },
-  { to: '/costs', label: 'costs', icon: 'costs' },
-  { to: '/schedules', label: 'schedules', icon: 'schedules' },
-  { to: '/secrets', label: 'secrets', icon: 'secrets', minimum: 'admin' },
-  { to: '/history', label: 'history', icon: 'history' },
-  { to: '/logs', label: 'logs', icon: 'logs' },
-  { to: '/console', label: 'console', icon: 'console' },
-  { to: '/users', label: 'users', icon: 'users', minimum: 'master' },
-  { to: '/settings', label: 'settings', icon: 'settings' },
+  { to: '/', label: 'overview', icon: 'overview', group: 'operation', end: true },
+  { to: '/projects', label: 'projects', icon: 'projects', group: 'operation' },
+  { to: '/schedules', label: 'schedules', icon: 'schedules', group: 'operation' },
+  { to: '/console', label: 'console', icon: 'console', group: 'operation' },
+  { to: '/logs', label: 'logs', icon: 'logs', group: 'monitoring' },
+  { to: '/history', label: 'history', icon: 'history', group: 'monitoring' },
+  { to: '/costs', label: 'costs', icon: 'costs', group: 'monitoring' },
+  { to: '/secrets', label: 'secrets', icon: 'secrets', group: 'admin', minimum: 'admin' },
+  { to: '/users', label: 'users', icon: 'users', group: 'admin', minimum: 'master' },
+  { to: '/settings', label: 'settings', icon: 'settings', group: 'admin' },
 ]
+
+/** Grupos com ao menos uma tela visível, na ordem da barra. */
+function grouped(items: NavItem[]): { group: NavGroup; items: NavItem[] }[] {
+  return GROUPS.map((group) => ({ group, items: items.filter((i) => i.group === group) })).filter((g) => g.items.length > 0)
+}
 
 /** Telas que ficam na barra do celular; as demais vão para o menu "Mais". */
 const MOBILE_PRIMARY = ['/', '/projects', '/schedules', '/history']
@@ -82,11 +91,16 @@ function MobileNav({ items }: { items: NavItem[] }) {
         </button>
         {open && (
           <div className="nav-more-menu" aria-label={t('nav.moreScreens')}>
-            {more.map((item) => (
-              <NavLink key={item.to} to={item.to}>
-                <Icon name={item.icon} />
-                {t(`nav.${item.label}`)}
-              </NavLink>
+            {grouped(more).map(({ group, items: groupItems }) => (
+              <div key={group} className="nav-more-group" role="group" aria-label={t(`nav.groups.${group}`)}>
+                <span className="nav-more-label">{t(`nav.groups.${group}`)}</span>
+                {groupItems.map((item) => (
+                  <NavLink key={item.to} to={item.to}>
+                    <Icon name={item.icon} />
+                    {t(`nav.${item.label}`)}
+                  </NavLink>
+                ))}
+              </div>
             ))}
           </div>
         )}
@@ -197,12 +211,18 @@ export function Layout({
             <MobileNav items={nav} />
           ) : (
             <nav className="nav" aria-label={t('nav.main')}>
-              <span className="nav-label">{t('nav.manage')}</span>
-              {nav.map((item) => (
-                <NavLink key={item.to} to={item.to} end={item.end}>
-                  <Icon name={item.icon} />
-                  {t(`nav.${item.label}`)}
-                </NavLink>
+              {grouped(nav).map(({ group, items }) => (
+                <div key={group} className="nav-group" role="group" aria-labelledby={`nav-group-${group}`}>
+                  <span className="nav-label" id={`nav-group-${group}`}>
+                    {t(`nav.groups.${group}`)}
+                  </span>
+                  {items.map((item) => (
+                    <NavLink key={item.to} to={item.to} end={item.end}>
+                      <Icon name={item.icon} />
+                      {t(`nav.${item.label}`)}
+                    </NavLink>
+                  ))}
+                </div>
               ))}
             </nav>
           )}

@@ -99,7 +99,6 @@
     "main": "Principal",
     "more": "Mais",
     "moreScreens": "Mais telas",
-    "manage": "Gerenciar",
     "overview": "Visão geral",
     "projects": "Projetos",
     "costs": "Custos",
@@ -109,7 +108,12 @@
     "logs": "Logs",
     "console": "Console",
     "users": "Usuários",
-    "settings": "Configurações"
+    "settings": "Configurações",
+    "groups": {
+      "operation": "Operação",
+      "monitoring": "Acompanhamento",
+      "admin": "Administração"
+    }
   },
   "layout": {
     "consoleCloseHint": "Ctrl+` ou Esc fecha",

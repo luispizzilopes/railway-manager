@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
@@ -14,9 +14,29 @@ describe('layout', () => {
     await userEvent.tab()
     expect(screen.getByRole('link', { name: 'Projetos' })).toHaveFocus()
     await userEvent.tab()
-    expect(screen.getByRole('link', { name: 'Custos' })).toHaveFocus()
-    await userEvent.tab()
     expect(screen.getByRole('link', { name: 'Agendas' })).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('link', { name: 'Console' })).toHaveFocus()
+  })
+
+  it('agrupa as telas em Operação, Acompanhamento e Administração', async () => {
+    mockFetch({ 'GET /api/session': sessionAs('master', 'chefe') })
+    renderWithProviders(<Layout onLogout={() => undefined} />)
+    const names = (group: string) =>
+      within(screen.getByRole('group', { name: group }))
+        .getAllByRole('link')
+        .map((l) => l.textContent)
+    await waitFor(() => expect(names('Administração')).toContain('Usuários'))
+    expect(names('Operação')).toEqual(['Visão geral', 'Projetos', 'Agendas', 'Console'])
+    expect(names('Acompanhamento')).toEqual(['Logs', 'Histórico', 'Custos'])
+    expect(names('Administração')).toEqual(['Segredos', 'Usuários', 'Configurações'])
+  })
+
+  it('viewer vê Configurações em Administração, sem Segredos e Usuários', async () => {
+    mockFetch({ 'GET /api/session': sessionAs('viewer', 'vera') })
+    renderWithProviders(<Layout onLogout={() => undefined} />)
+    const admin = await screen.findByRole('group', { name: 'Administração' })
+    await waitFor(() => expect(within(admin).getAllByRole('link').map((l) => l.textContent)).toEqual(['Configurações']))
   })
 
   it('custos fica no menu e marca a tela atual', () => {

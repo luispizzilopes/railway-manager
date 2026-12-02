@@ -99,7 +99,6 @@
     "main": "Main",
     "more": "More",
     "moreScreens": "More screens",
-    "manage": "Manage",
     "overview": "Overview",
     "projects": "Projects",
     "costs": "Costs",
@@ -109,7 +108,12 @@
     "logs": "Logs",
     "console": "Console",
     "users": "Users",
-    "settings": "Settings"
+    "settings": "Settings",
+    "groups": {
+      "operation": "Operations",
+      "monitoring": "Monitoring",
+      "admin": "Administration"
+    }
   },
   "layout": {
     "consoleCloseHint": "Ctrl+` or Esc closes",
