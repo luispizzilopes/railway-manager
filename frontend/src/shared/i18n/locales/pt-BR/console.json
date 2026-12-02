@@ -302,6 +302,69 @@
       "args": {
         "idioma": "pt-BR ou en; sem argumento, mostra o idioma atual"
       }
+    },
+    "cost": {
+      "summary": "custos do ciclo atual: totais, por projeto e por serviço",
+      "details": "Sem argumento mostra os totais e cada projeto; com um projeto, o custo por serviço. Os valores são aproximados a partir do uso informado pelo Railway.",
+      "options": {
+        "refresh": {
+          "help": "relê no Railway (papel operator ou superior)"
+        }
+      }
+    },
+    "secret": {
+      "summary": "rotação de segredos de bancos, buckets e variáveis de serviços"
+    },
+    "secret/list": {
+      "summary": "lista os projetos com o total de fontes; com um projeto, as fontes dele"
+    },
+    "secret/show": {
+      "summary": "mostra a fonte, a agenda e os vínculos"
+    },
+    "secret/add": {
+      "summary": "cadastra uma fonte de segredo (banco, bucket ou variável de serviço)",
+      "details": "Escolha exatamente um entre --database, --bucket e --custom. Fontes personalizadas geram o novo valor a cada rotação e o gravam na variável informada.",
+      "options": {
+        "name": {
+          "help": "nome de exibição (padrão: o do Railway)"
+        }
+      }
+    },
+    "secret/edit": {
+      "summary": "altera o nome, o motor ou o gerador de uma fonte",
+      "options": {
+        "name": {
+          "help": "novo nome de exibição"
+        }
+      }
+    },
+    "secret/rm": {
+      "summary": "remove a fonte e seus vínculos (o histórico de rotações é mantido)"
+    },
+    "secret/bind": {
+      "summary": "vincula o segredo a uma variável de outro serviço (ou atualiza o vínculo)",
+      "details": "Sem --template nem --replace, a variável recebe o valor inteiro do segredo. Templates com ; precisam de aspas. Vincular de novo a mesma variável atualiza o vínculo."
+    },
+    "secret/unbind": {
+      "summary": "remove o vínculo; o valor atual da variável não muda"
+    },
+    "secret/rotate": {
+      "summary": "rotaciona o segredo e aplica nos vínculos, com plano e confirmação",
+      "details": "Mostra o plano (vínculos, redeploys e avisos) e pede confirmação. Com --project, rotaciona todas as fontes do projeto. Não há como desfazer; corrija consumidores com falha usando secret reapply.",
+      "options": {
+        "project": {
+          "help": "rotaciona todas as fontes do projeto"
+        }
+      }
+    },
+    "secret/reapply": {
+      "summary": "grava de novo o segredo atual nos vínculos, sem trocá-lo na origem"
+    },
+    "secret/schedule": {
+      "summary": "mostra ou configura a rotação automática a cada N dias"
+    },
+    "secret/history": {
+      "summary": "rotações da fonte, mais recentes primeiro"
     }
   },
   "opt": {
@@ -388,6 +451,51 @@
     },
     "workspace": {
       "help": "ID do workspace (obrigatório para tokens de workspace)"
+    },
+    "refresh": {
+      "help": "relê os custos no Railway em vez de usar o cache"
+    },
+    "database": {
+      "help": "serviço de banco (Postgres, MySQL, Redis, MongoDB)"
+    },
+    "engine": {
+      "help": "motor do banco: postgres, mysql, redis ou mongo (padrão: sugerido pela imagem)"
+    },
+    "bucket": {
+      "help": "bucket do Railway"
+    },
+    "custom": {
+      "help": "serviço com a variável do segredo (fonte personalizada)"
+    },
+    "var": {
+      "help": "variável que guarda o segredo na fonte personalizada"
+    },
+    "length": {
+      "help": "tamanho do valor gerado (16 a 256; padrão 48)"
+    },
+    "charset": {
+      "help": "alfabeto do valor gerado: alphanumeric ou hex"
+    },
+    "template": {
+      "help": "texto com placeholders ({{password}}, {{access_key_id}}, {{secret_access_key}}, {{secret}}); use aspas"
+    },
+    "replace": {
+      "help": "troca o segredo antigo pelo novo dentro do valor atual"
+    },
+    "field": {
+      "help": "campo do segredo nos modos valor e replace"
+    },
+    "every": {
+      "help": "ativa a rotação automática a cada N dias (1 a 365)"
+    },
+    "pause": {
+      "help": "pausa a rotação automática"
+    },
+    "resume": {
+      "help": "retoma a rotação automática"
+    },
+    "off": {
+      "help": "remove a rotação automática (fica só manual)"
     }
   },
   "arg": {
@@ -401,9 +509,13 @@
     "projeto/serviço": "ex.: loja/worker",
     "tipo": "account ou workspace",
     "comando": "ex.: stop, project import",
-    "destino": "overview, visao, inicio, projects, projetos, schedules, agendas, history, historico, settings, config, console ou nome do projeto",
+    "destino": "overview, visao, inicio, projects, projetos, schedules, agendas, history, historico, logs, costs, custos, secrets, segredos, users, usuarios, settings, config, console ou nome do projeto",
     "definição": "nome=expansão; sem argumentos, lista",
-    "nome": "apelido a remover"
+    "nome": "apelido a remover",
+    "fonte": "nome, ID (prefixo) ou projeto/fonte",
+    "consumidor": "instância que recebe o segredo: projeto/serviço@ambiente",
+    "variável": "nome da variável de ambiente (ex.: ConnectionStrings__DefaultConnection)",
+    "projeto@ambiente": "projeto e ambiente da fonte (ex.: kerdos@production)"
   },
   "group": {
     "Energia": "Energia",
@@ -413,7 +525,9 @@
     "Cadastro": "Cadastro",
     "Configuração": "Configuração",
     "Console": "Console",
-    "Sessão": "Sessão"
+    "Sessão": "Sessão",
+    "Custos": "Custos",
+    "Segredos": "Segredos"
   },
   "globalOpt": {
     "json": "mostra a resposta da API em JSON, sem formatação",
@@ -437,6 +551,10 @@
         "schedule": {
           "one": "agenda",
           "many": "agendas"
+        },
+        "secretSource": {
+          "one": "fonte de segredo",
+          "many": "fontes de segredo"
         }
       },
       "ambiguous": "'{{text}}' corresponde a vários {{kinds}}: {{list}}",
@@ -915,6 +1033,149 @@
       "current": "idioma atual: {{language}} (disponíveis: {{list}})",
       "set": "idioma alterado para {{language}}",
       "invalid": "idioma inválido: '{{value}}' — use {{list}}"
+    },
+    "cost": {
+      "resource": {
+        "cpu": "CPU",
+        "memory": "Memória",
+        "network": "Rede",
+        "volume": "Volume"
+      },
+      "cols": {
+        "project": "Projeto",
+        "service": "Serviço",
+        "current": "Acumulado",
+        "estimated": "Estimativa"
+      },
+      "period": "Ciclo de {{start}} a {{end}}",
+      "periodUnknown": "Ciclo de cobrança atual",
+      "readAt": "lido {{when}}",
+      "stale": "Mostrando a leitura anterior: {{error}}",
+      "incomplete": "Alguns projetos não puderam ser lidos; os totais cobrem só os demais.",
+      "none": "nenhum projeto gerenciado",
+      "totals": "Totais (USD)",
+      "note": "Valores aproximados pelo uso informado pelo Railway; podem diferir da fatura.",
+      "unavailable": "indisponível: {{error}}",
+      "projectLine": "{{name}}: {{current}} acumulado · {{estimated}} estimado",
+      "noServices": "sem uso por serviço neste ciclo",
+      "unmanaged": "Não gerenciado · {{id}}",
+      "unassigned": "Sem serviço",
+      "refreshed": "custos atualizados",
+      "ambiguous": "\"{{text}}\" corresponde a vários projetos: {{list}}",
+      "notFound": "projeto \"{{text}}\" não está no relatório de custos (projetos: {{list}})"
+    },
+    "secret": {
+      "cols": {
+        "project": "Projeto",
+        "sources": "Fontes",
+        "last": "Última rotação",
+        "id": "ID",
+        "source": "Fonte",
+        "env": "Ambiente",
+        "kind": "Tipo",
+        "bindings": "Vínculos",
+        "schedule": "Agenda",
+        "field": "Campo",
+        "value": "Valor",
+        "consumer": "Consumidor",
+        "variable": "Variável",
+        "mode": "Modo",
+        "rule": "Template / campo",
+        "state": "Estado",
+        "when": "Quando",
+        "origin": "Origem",
+        "status": "Resultado",
+        "error": "Erro",
+        "after": "Depois de gravar",
+        "warning": "Aviso",
+        "write": "Gravação",
+        "redeploy": "Redeploy"
+      },
+      "status": {
+        "pending": "pendente",
+        "running": "em andamento",
+        "succeeded": "concluída",
+        "partially_failed": "falha parcial",
+        "failed": "falhou",
+        "skipped": "ignorada",
+        "interrupted": "interrompida"
+      },
+      "rotationKind": {
+        "rotate": "rotação",
+        "reapply": "reaplicação"
+      },
+      "redeploy": {
+        "redeploy": "redeploy",
+        "skip_not_running": "sem redeploy (parado)",
+        "skip_unknown": "sem redeploy (estado desconhecido)"
+      },
+      "kind": {
+        "database": "banco {{engine}}",
+        "bucket": "bucket",
+        "custom": "personalizada ({{service}} · {{variable}})"
+      },
+      "schedule": {
+        "manual": "só manual",
+        "paused": "pausada (a cada {{days}} dias)",
+        "every": "a cada {{days}} dias · próxima {{when}}"
+      },
+      "detail": {
+        "where": "Projeto · ambiente",
+        "kind": "Tipo",
+        "generator": "Gerador",
+        "schedule": "Rotação automática",
+        "last": "Última rotação"
+      },
+      "generator": "{{length}} caracteres · {{charset}}",
+      "never": "nunca",
+      "scheduler": "agenda",
+      "origin": "origem",
+      "noProjects": "nenhum projeto gerenciado",
+      "noSources": "{{project}} não tem fontes de segredo",
+      "noBindings": "sem vínculos: a rotação troca só o segredo na origem",
+      "noHistory": "nenhuma rotação ainda",
+      "bindingsTitle": "Vínculos",
+      "historyTitle": "Rotações de {{name}} (página {{page}}, total {{total}})",
+      "oneConsumer": "\"{{text}}\" deve indicar uma única instância (encontradas: {{list}})",
+      "invalidValue": "{{name}} inválido: \"{{value}}\" (use {{list}})",
+      "lengthInvalid": "tamanho inválido: \"{{raw}}\" (de 16 a 256)",
+      "needEnv": "informe projeto@ambiente: \"{{text}}\"",
+      "envNotFound": "ambiente \"{{env}}\" não encontrado (ambientes: {{list}})",
+      "oneKind": "informe exatamente um entre --database, --bucket e --custom",
+      "serviceNotFound": "serviço \"{{text}}\" não encontrado em {{env}} (serviços: {{list}})",
+      "needEngine": "não foi possível sugerir o motor de {{service}}: informe --engine ({{list}})",
+      "bucketNotFound": "bucket \"{{text}}\" não encontrado (buckets: {{list}})",
+      "needVar": "informe --var com a variável que guarda o segredo",
+      "added": "fonte {{name}} cadastrada ({{id}})",
+      "nothingToEdit": "nada para alterar: use --name, --engine, --length ou --charset",
+      "updated": "fonte {{name}} atualizada",
+      "rmConfirm_one": "Remover {{name}} e {{count}} vínculo? O histórico é mantido.",
+      "rmConfirm_other": "Remover {{name}} e {{count}} vínculos? O histórico é mantido.",
+      "removed": "fonte {{name}} removida",
+      "templateOrReplace": "use --template ou --replace, não os dois",
+      "needField": "informe --field ({{list}})",
+      "bindingAdded": "{{consumer}} {{variable}} vinculada a {{name}}",
+      "bindingUpdated": "vínculo de {{consumer}} {{variable}} atualizado em {{name}}",
+      "bindingNotFound": "{{name}} não tem vínculo com {{consumer}} {{variable}}",
+      "unbindConfirm": "Remover o vínculo de {{consumer}} {{variable}}? O valor atual da variável não muda.",
+      "unbound": "vínculo de {{consumer}} {{variable}} removido",
+      "oneScheduleAction": "use só uma entre --every, --pause, --resume e --off",
+      "everyInvalid": "intervalo inválido: \"{{raw}}\" (de 1 a 365 dias)",
+      "noSchedule": "{{name}} não tem rotação automática: use --every",
+      "planRotate": "Plano de rotação: {{name}}",
+      "planReapply": "Plano de reaplicação: {{name}}",
+      "planFailed": "{{name}}: plano não gerado ({{error}})",
+      "nothingToRotate": "nenhuma fonte pôde ser planejada",
+      "rotateConfirm_one": "Rotacionar {{names}}? Conexões com o valor antigo caem até o redeploy. Não há como desfazer.",
+      "rotateConfirm_other": "Rotacionar {{count}} fontes ({{names}})? Conexões com os valores antigos caem até o redeploy. Não há como desfazer.",
+      "reapplyConfirm": "Reaplicar o segredo atual de {{name}} nos vínculos?",
+      "running": "{{name}}: rotação {{id}} em andamento",
+      "finished": "{{name}}: {{status}}",
+      "started": "{{name}}: rotação {{id}} iniciada",
+      "startFailed": "{{name}}: não iniciada ({{error}})",
+      "detached": "acompanhamento interrompido; a rotação {{id}} continua no servidor",
+      "sourcesOrProject": "informe fontes ou --project, não os dois",
+      "needSource": "informe a fonte ou --project"
     }
   }
 }

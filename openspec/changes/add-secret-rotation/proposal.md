@@ -23,6 +23,7 @@ Hoje, trocar a senha de um banco (Postgres, MySQL, Redis, MongoDB) ou as chaves 
 
 ### Modified Capabilities
 - `railway-api-integration`: amplia a lista de operações permitidas com as mutations de reset de credenciais, escrita de variáveis e redeploy de instância, e as queries de leitura de variáveis, buckets, credenciais de bucket e progresso de rotação de banco em HA; reforça que valores de variáveis e segredos nunca vão para logs.
+- `command-console`: a cobertura das funções da interface passa a incluir custos (`cost`) e segredos (`secret ...`).
 - `user-management`: a matriz de permissões passa a incluir a gestão e execução de rotação de segredos no papel `admin`.
 
 ## Impact

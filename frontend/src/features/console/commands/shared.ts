@@ -34,7 +34,7 @@ export function note(ctx: Ctx, text: string, tone: Tone = 'muted') {
 export function pick<T>(
   items: T[],
   text: string,
-  kind: 'operation' | 'scheduledAction' | 'schedule',
+  kind: 'operation' | 'scheduledAction' | 'schedule' | 'secretSource',
   id: (t: T) => string,
   name?: (t: T) => string,
 ): T {

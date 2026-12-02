@@ -6,6 +6,7 @@ import type {
   AssignableRole,
   BindingSpecInput,
   CostReport,
+  DatabaseEngine,
   Credential,
   CredentialKind,
   Dashboard,
@@ -131,6 +132,7 @@ export const api = {
     id: Uuid,
     input: {
       display_name?: string
+      engine?: DatabaseEngine
       schedule?: { interval_days: number; enabled: boolean } | null
       secret_length?: number
       secret_charset?: SecretCharset

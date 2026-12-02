@@ -19,7 +19,6 @@ Restrições do projeto que moldam a solução: camadas do ADR-001 (`domain` →
 - Reusar os padrões existentes (plano/confirmação, bloqueio, recuperação, tick do agendador).
 
 **Non-Goals:**
-- Comandos do console (`secret ...`) — ficam para uma change futura, como foi feito no painel de custos.
 - Rollback automático para a senha anterior (o Railway não oferece; a correção é reaplicar).
 - Rotação de segredos que não sejam de bancos/buckets do Railway (ex.: chaves de APIs externas, `JWT_SECRET`).
 - Rotação via `ALTER USER` com conexão direta ao banco.

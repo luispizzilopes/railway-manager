@@ -302,6 +302,69 @@
       "args": {
         "idioma": "pt-BR or en; with no argument, shows the current language"
       }
+    },
+    "cost": {
+      "summary": "current cycle costs: totals, per project and per service",
+      "details": "Without arguments shows totals and each project; with a project, the cost per service. Values are estimated from the usage reported by Railway.",
+      "options": {
+        "refresh": {
+          "help": "reads again from Railway (operator role or above)"
+        }
+      }
+    },
+    "secret": {
+      "summary": "secret rotation for databases, buckets and service variables"
+    },
+    "secret/list": {
+      "summary": "lists projects with their source count; with a project, its sources"
+    },
+    "secret/show": {
+      "summary": "shows the source, its schedule and bindings"
+    },
+    "secret/add": {
+      "summary": "registers a secret source (database, bucket or service variable)",
+      "details": "Choose exactly one of --database, --bucket and --custom. Custom sources generate the new value on each rotation and write it to the given variable.",
+      "options": {
+        "name": {
+          "help": "display name (default: the Railway name)"
+        }
+      }
+    },
+    "secret/edit": {
+      "summary": "changes the name, engine or generator of a source",
+      "options": {
+        "name": {
+          "help": "new display name"
+        }
+      }
+    },
+    "secret/rm": {
+      "summary": "removes the source and its bindings (rotation history is kept)"
+    },
+    "secret/bind": {
+      "summary": "binds the secret to a variable of another service (or updates the binding)",
+      "details": "Without --template or --replace, the variable receives the whole secret. Templates with ; need quotes. Binding the same variable again updates the binding."
+    },
+    "secret/unbind": {
+      "summary": "removes the binding; the variable keeps its current value"
+    },
+    "secret/rotate": {
+      "summary": "rotates the secret and applies it to the bindings, with plan and confirmation",
+      "details": "Shows the plan (bindings, redeploys and warnings) and asks for confirmation. With --project, rotates every source of the project. This cannot be undone; fix failed consumers with secret reapply.",
+      "options": {
+        "project": {
+          "help": "rotates every source of the project"
+        }
+      }
+    },
+    "secret/reapply": {
+      "summary": "writes the current secret to the bindings again, without changing it at the source"
+    },
+    "secret/schedule": {
+      "summary": "shows or configures automatic rotation every N days"
+    },
+    "secret/history": {
+      "summary": "rotations of the source, newest first"
     }
   },
   "opt": {
@@ -388,6 +451,51 @@
     },
     "workspace": {
       "help": "workspace ID (required for workspace tokens)"
+    },
+    "refresh": {
+      "help": "reads costs from Railway again instead of the cache"
+    },
+    "database": {
+      "help": "database service (Postgres, MySQL, Redis, MongoDB)"
+    },
+    "engine": {
+      "help": "database engine: postgres, mysql, redis or mongo (default: suggested from the image)"
+    },
+    "bucket": {
+      "help": "Railway bucket"
+    },
+    "custom": {
+      "help": "service holding the secret variable (custom source)"
+    },
+    "var": {
+      "help": "variable that holds the secret in a custom source"
+    },
+    "length": {
+      "help": "length of the generated value (16 to 256; default 48)"
+    },
+    "charset": {
+      "help": "alphabet of the generated value: alphanumeric or hex"
+    },
+    "template": {
+      "help": "text with placeholders ({{password}}, {{access_key_id}}, {{secret_access_key}}, {{secret}}); use quotes"
+    },
+    "replace": {
+      "help": "replaces the old secret with the new one inside the current value"
+    },
+    "field": {
+      "help": "secret field for value and replace modes"
+    },
+    "every": {
+      "help": "enables automatic rotation every N days (1 to 365)"
+    },
+    "pause": {
+      "help": "pauses automatic rotation"
+    },
+    "resume": {
+      "help": "resumes automatic rotation"
+    },
+    "off": {
+      "help": "removes automatic rotation (manual only)"
     }
   },
   "arg": {
@@ -401,9 +509,13 @@
     "projeto/serviço": "e.g. shop/worker",
     "tipo": "account or workspace",
     "comando": "e.g. stop, project import",
-    "destino": "overview, visao, inicio, projects, projetos, schedules, agendas, history, historico, settings, config, console or project name",
+    "destino": "overview, visao, inicio, projects, projetos, schedules, agendas, history, historico, logs, costs, custos, secrets, segredos, users, usuarios, settings, config, console or a project name",
     "definição": "name=expansion; with no arguments, lists",
-    "nome": "alias to remove"
+    "nome": "alias to remove",
+    "fonte": "name, ID (prefix) or project/source",
+    "consumidor": "instance that receives the secret: project/service@environment",
+    "variável": "environment variable name (e.g. ConnectionStrings__DefaultConnection)",
+    "projeto@ambiente": "project and environment of the source (e.g. kerdos@production)"
   },
   "group": {
     "Energia": "Power",
@@ -413,7 +525,9 @@
     "Cadastro": "Registry",
     "Configuração": "Configuration",
     "Console": "Console",
-    "Sessão": "Session"
+    "Sessão": "Session",
+    "Custos": "Costs",
+    "Segredos": "Secrets"
   },
   "globalOpt": {
     "json": "shows the API response as JSON, unformatted",
@@ -437,6 +551,10 @@
         "schedule": {
           "one": "schedule",
           "many": "schedules"
+        },
+        "secretSource": {
+          "one": "secret source",
+          "many": "secret sources"
         }
       },
       "ambiguous": "'{{text}}' matches several {{kinds}}: {{list}}",
@@ -915,6 +1033,149 @@
       "current": "current language: {{language}} (available: {{list}})",
       "set": "language changed to {{language}}",
       "invalid": "invalid language: '{{value}}' — use {{list}}"
+    },
+    "cost": {
+      "resource": {
+        "cpu": "CPU",
+        "memory": "Memory",
+        "network": "Network",
+        "volume": "Volume"
+      },
+      "cols": {
+        "project": "Project",
+        "service": "Service",
+        "current": "So far",
+        "estimated": "Estimate"
+      },
+      "period": "Cycle from {{start}} to {{end}}",
+      "periodUnknown": "Current billing cycle",
+      "readAt": "read {{when}}",
+      "stale": "Showing the previous reading: {{error}}",
+      "incomplete": "Some projects could not be read; totals cover only the others.",
+      "none": "no managed projects",
+      "totals": "Totals (USD)",
+      "note": "Values estimated from the usage reported by Railway; they may differ from the invoice.",
+      "unavailable": "unavailable: {{error}}",
+      "projectLine": "{{name}}: {{current}} so far · {{estimated}} estimated",
+      "noServices": "no per-service usage in this cycle",
+      "unmanaged": "Unmanaged · {{id}}",
+      "unassigned": "No service",
+      "refreshed": "costs refreshed",
+      "ambiguous": "\"{{text}}\" matches several projects: {{list}}",
+      "notFound": "project \"{{text}}\" is not in the cost report (projects: {{list}})"
+    },
+    "secret": {
+      "cols": {
+        "project": "Project",
+        "sources": "Sources",
+        "last": "Last rotation",
+        "id": "ID",
+        "source": "Source",
+        "env": "Environment",
+        "kind": "Type",
+        "bindings": "Bindings",
+        "schedule": "Schedule",
+        "field": "Field",
+        "value": "Value",
+        "consumer": "Consumer",
+        "variable": "Variable",
+        "mode": "Mode",
+        "rule": "Template / field",
+        "state": "State",
+        "when": "When",
+        "origin": "Origin",
+        "status": "Result",
+        "error": "Error",
+        "after": "After writing",
+        "warning": "Warning",
+        "write": "Write",
+        "redeploy": "Redeploy"
+      },
+      "status": {
+        "pending": "pending",
+        "running": "running",
+        "succeeded": "succeeded",
+        "partially_failed": "partially failed",
+        "failed": "failed",
+        "skipped": "skipped",
+        "interrupted": "interrupted"
+      },
+      "rotationKind": {
+        "rotate": "rotation",
+        "reapply": "reapply"
+      },
+      "redeploy": {
+        "redeploy": "redeploy",
+        "skip_not_running": "no redeploy (stopped)",
+        "skip_unknown": "no redeploy (unknown state)"
+      },
+      "kind": {
+        "database": "{{engine}} database",
+        "bucket": "bucket",
+        "custom": "custom ({{service}} · {{variable}})"
+      },
+      "schedule": {
+        "manual": "manual only",
+        "paused": "paused (every {{days}} days)",
+        "every": "every {{days}} days · next {{when}}"
+      },
+      "detail": {
+        "where": "Project · environment",
+        "kind": "Type",
+        "generator": "Generator",
+        "schedule": "Automatic rotation",
+        "last": "Last rotation"
+      },
+      "generator": "{{length}} characters · {{charset}}",
+      "never": "never",
+      "scheduler": "schedule",
+      "origin": "source",
+      "noProjects": "no managed projects",
+      "noSources": "{{project}} has no secret sources",
+      "noBindings": "no bindings: a rotation only changes the secret at the source",
+      "noHistory": "no rotations yet",
+      "bindingsTitle": "Bindings",
+      "historyTitle": "Rotations of {{name}} (page {{page}}, total {{total}})",
+      "oneConsumer": "\"{{text}}\" must point to a single instance (found: {{list}})",
+      "invalidValue": "invalid {{name}}: \"{{value}}\" (use {{list}})",
+      "lengthInvalid": "invalid length: \"{{raw}}\" (16 to 256)",
+      "needEnv": "use project@environment: \"{{text}}\"",
+      "envNotFound": "environment \"{{env}}\" not found (environments: {{list}})",
+      "oneKind": "use exactly one of --database, --bucket and --custom",
+      "serviceNotFound": "service \"{{text}}\" not found in {{env}} (services: {{list}})",
+      "needEngine": "could not suggest the engine of {{service}}: use --engine ({{list}})",
+      "bucketNotFound": "bucket \"{{text}}\" not found (buckets: {{list}})",
+      "needVar": "use --var with the variable that holds the secret",
+      "added": "source {{name}} registered ({{id}})",
+      "nothingToEdit": "nothing to change: use --name, --engine, --length or --charset",
+      "updated": "source {{name}} updated",
+      "rmConfirm_one": "Remove {{name}} and {{count}} binding? History is kept.",
+      "rmConfirm_other": "Remove {{name}} and {{count}} bindings? History is kept.",
+      "removed": "source {{name}} removed",
+      "templateOrReplace": "use --template or --replace, not both",
+      "needField": "use --field ({{list}})",
+      "bindingAdded": "{{consumer}} {{variable}} bound to {{name}}",
+      "bindingUpdated": "binding of {{consumer}} {{variable}} updated in {{name}}",
+      "bindingNotFound": "{{name}} has no binding with {{consumer}} {{variable}}",
+      "unbindConfirm": "Remove the binding of {{consumer}} {{variable}}? The variable keeps its current value.",
+      "unbound": "binding of {{consumer}} {{variable}} removed",
+      "oneScheduleAction": "use only one of --every, --pause, --resume and --off",
+      "everyInvalid": "invalid interval: \"{{raw}}\" (1 to 365 days)",
+      "noSchedule": "{{name}} has no automatic rotation: use --every",
+      "planRotate": "Rotation plan: {{name}}",
+      "planReapply": "Reapply plan: {{name}}",
+      "planFailed": "{{name}}: plan not generated ({{error}})",
+      "nothingToRotate": "no source could be planned",
+      "rotateConfirm_one": "Rotate {{names}}? Connections using the old value drop until the redeploy. This cannot be undone.",
+      "rotateConfirm_other": "Rotate {{count}} sources ({{names}})? Connections using the old values drop until the redeploy. This cannot be undone.",
+      "reapplyConfirm": "Reapply the current secret of {{name}} to its bindings?",
+      "running": "{{name}}: rotation {{id}} running",
+      "finished": "{{name}}: {{status}}",
+      "started": "{{name}}: rotation {{id}} started",
+      "startFailed": "{{name}}: not started ({{error}})",
+      "detached": "stopped following; rotation {{id}} continues on the server",
+      "sourcesOrProject": "use sources or --project, not both",
+      "needSource": "name a source or use --project"
     }
   }
 }

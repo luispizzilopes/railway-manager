@@ -290,6 +290,15 @@ schedule pause comercial; schedule pause noite
 | Acompanhar operação | `op <id>`, `ops` |
 | Histórico com filtros | `history --project --service --env --kind --result --trigger --from --to` |
 | Agendas (criar, editar, pausar, retomar, excluir, execuções) | `schedule create/edit/pause/resume/rm/runs/show/list` |
+| Custos (totais, por projeto e por serviço) | `cost`, `cost <projeto>` |
+| Custos → Atualizar | `cost --refresh` |
+| Segredos → Projetos e fontes | `secret list`, `secret list <projeto>`, `secret show <fonte>` |
+| Segredos → Nova fonte (banco, bucket, personalizada) | `secret add <projeto@ambiente> --database / --bucket / --custom --var` |
+| Segredos → Geração do valor / editar fonte / remover | `secret edit --length --charset`, `secret rm` |
+| Segredos → Vínculos (adicionar, editar, remover) | `secret bind`, `secret unbind` |
+| Segredos → Rotacionar / Reaplicar / Rotacionar todos | `secret rotate <fonte>`, `secret reapply <fonte>`, `secret rotate --project <projeto>` |
+| Segredos → Rotação periódica | `secret schedule <fonte> --every / --pause / --resume / --off` |
+| Segredos → Histórico | `secret history <fonte>` |
 | Configurações → Token | `credential show`, `credential set`, `credential rm` |
 | Sair | `logout` |
 | Entrar (tela de login) | `login` (modo CLI) |
@@ -765,6 +774,281 @@ Também: `execucoes`.
 schedule runs comercial
 ```
 
+## Custos
+
+### `cost`
+
+Custos do ciclo atual: totais, por projeto e por serviço. Os valores são aproximados a partir do uso informado pelo Railway e podem diferir da fatura.
+
+```
+cost [projeto] [--refresh]
+```
+
+Também: `costs`, `custos`, `custo`.
+
+| Argumento | Descrição |
+| --- | --- |
+| `<projeto>` (opcional) | mostra o custo por serviço deste projeto |
+
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `--refresh` | — | relê no Railway em vez de usar o cache (papel operator ou superior) |
+
+```
+cost
+cost loja
+cost --refresh
+cost --json
+```
+
+## Segredos
+
+Rotação de senhas de bancos, chaves de buckets e variáveis de qualquer serviço (fontes personalizadas), com propagação para as variáveis vinculadas e redeploy dos consumidores em execução. Exige papel admin. Nenhum comando recebe ou mostra valor de segredo: templates levam só o placeholder.
+
+`<fonte>` aceita o nome, o ID (prefixo de 4+ caracteres) ou `projeto/fonte` quando o nome se repete em projetos diferentes. Nomes com espaço vão entre aspas.
+
+### `secret` — fontes de segredo
+
+Também: `secrets`, `segredo`, `segredos`. Subcomandos: `list`, `show`, `add`, `edit`, `rm`, `bind`, `unbind`, `rotate`, `reapply`, `schedule`, `history`.
+
+#### `secret list`
+
+Sem argumento, lista os projetos com o total de fontes e a última rotação; com um projeto, as fontes dele.
+
+```
+secret list [projeto]
+```
+
+Também: `ls`.
+
+| Argumento | Descrição |
+| --- | --- |
+| `<projeto>` (opcional) | lista as fontes deste projeto |
+
+```
+secret list
+secret list kerdos
+```
+
+#### `secret show`
+
+Mostra a fonte, o gerador (fontes personalizadas), a rotação automática e os vínculos.
+
+```
+secret show <fonte>
+```
+
+| Argumento | Descrição |
+| --- | --- |
+| `<fonte>` | nome, ID (prefixo) ou projeto/fonte |
+
+```
+secret show "Kerdos DB"
+secret show kerdos/Postgres
+```
+
+#### `secret add`
+
+Cadastra uma fonte de segredo. Escolha exatamente um entre `--database`, `--bucket` e `--custom`.
+
+```
+secret add <projeto@ambiente> (--database <serviço> | --bucket <bucket> | --custom <serviço> --var <VARIÁVEL>) [opções]
+```
+
+Também: `criar`.
+
+| Argumento | Descrição |
+| --- | --- |
+| `<projeto@ambiente>` | projeto e ambiente da fonte |
+
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `--database <serviço>` | — | serviço de banco (Postgres, MySQL, Redis, MongoDB) |
+| `--engine <motor>` | sugerido pela imagem | postgres, mysql, redis ou mongo |
+| `--bucket <bucket>` | — | bucket do Railway |
+| `--custom <serviço>` | — | serviço com a variável do segredo (fonte personalizada) |
+| `--var <VARIÁVEL>` | — | variável que guarda o segredo na fonte personalizada |
+| `--length <n>` | 48 | tamanho do valor gerado (16 a 256) |
+| `--charset <alfabeto>` | alphanumeric | alphanumeric ou hex |
+| `--name <nome>` | nome no Railway | nome de exibição |
+
+```
+secret add kerdos@production --database "Kerdos DB"
+secret add kerdos@production --bucket kerdos-files
+secret add kerdos@production --custom "Kerdos API" --var JWT_SECRET --length 64 --charset hex
+```
+
+#### `secret edit`
+
+Altera o nome, o motor (bancos) ou o gerador (fontes personalizadas).
+
+```
+secret edit <fonte> [--name <nome>] [--engine <motor>] [--length <n>] [--charset <alfabeto>]
+```
+
+Também: `editar`.
+
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `--name <nome>` | — | novo nome de exibição |
+| `--engine <motor>` | — | postgres, mysql, redis ou mongo |
+| `--length <n>` | — | tamanho do valor gerado (16 a 256) |
+| `--charset <alfabeto>` | — | alphanumeric ou hex |
+
+```
+secret edit "Kerdos API · JWT_SECRET" --length 96
+secret edit "Kerdos DB" --engine postgres
+```
+
+#### `secret rm`
+
+Remove a fonte e seus vínculos; o histórico de rotações é mantido. Pede confirmação.
+
+```
+secret rm <fonte> [-y]
+```
+
+Também: `excluir`, `remover`.
+
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `--yes`, `-y` | — | não pede confirmação |
+
+```
+secret rm "Kerdos DB"
+```
+
+#### `secret bind`
+
+Vincula o segredo a uma variável de outro serviço. Vincular de novo a mesma variável da mesma instância atualiza o vínculo.
+
+```
+secret bind <fonte> <projeto/serviço@ambiente> <VARIÁVEL> [--template "<texto>" | --replace] [--field <campo>]
+```
+
+Também: `vincular`.
+
+| Argumento | Descrição |
+| --- | --- |
+| `<consumidor>` | instância que recebe o segredo: projeto/serviço@ambiente |
+| `<variável>` | nome da variável de ambiente |
+
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `--template <texto>` | — | texto com placeholders `{{password}}`, `{{access_key_id}}`, `{{secret_access_key}}` ou `{{secret}}`; use aspas (o `;` separa comandos) |
+| `--replace` | — | troca o segredo antigo pelo novo dentro do valor atual |
+| `--field <campo>` | o único campo da fonte | campo do segredo nos modos valor e replace (obrigatório em buckets) |
+
+Sem `--template` nem `--replace`, a variável recebe o valor inteiro do segredo.
+
+```
+secret bind "Kerdos DB" kerdos/api@production ConnectionStrings__DefaultConnection --template "Host=db;Password={{password}}"
+secret bind "Kerdos DB" kerdos/worker@production DB_PASSWORD
+secret bind kerdos-files kerdos/api@production S3_SECRET --field secret_access_key
+```
+
+#### `secret unbind`
+
+Remove o vínculo; o valor atual da variável não muda. Pede confirmação.
+
+```
+secret unbind <fonte> <projeto/serviço@ambiente> <VARIÁVEL> [-y]
+```
+
+Também: `desvincular`.
+
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `--yes`, `-y` | — | não pede confirmação |
+
+```
+secret unbind "Kerdos DB" kerdos/worker@production DB_PASSWORD
+```
+
+#### `secret rotate`
+
+Rotaciona o segredo e aplica nos vínculos. Mostra o plano de cada fonte (vínculos, redeploys e avisos), pede confirmação e acompanha cada rotação. Com `--project`, rotaciona todas as fontes do projeto (uma rotação por fonte: um serviço vinculado a várias fontes recebe um redeploy por fonte). Não há como desfazer: corrija consumidores com falha usando `secret reapply`.
+
+```
+secret rotate (<fonte>... | --project <projeto>) [--dry-run] [-y] [--no-wait]
+```
+
+Também: `rotacionar`.
+
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `--project <projeto>` | — | rotaciona todas as fontes do projeto |
+| `--dry-run` | — | só mostra os planos |
+| `--yes`, `-y` | — | não pede confirmação |
+| `--no-wait` | — | não acompanha; mostra só o identificador de cada rotação |
+
+```
+secret rotate "Kerdos DB"
+secret rotate --project kerdos
+secret rotate "Kerdos DB" --dry-run
+```
+
+#### `secret reapply`
+
+Grava de novo o segredo atual nos vínculos, sem trocá-lo na origem. Vínculos `replace` são ignorados.
+
+```
+secret reapply <fonte> [--dry-run] [-y] [--no-wait]
+```
+
+Também: `reaplicar`.
+
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `--dry-run` | — | só mostra o plano |
+| `--yes`, `-y` | — | não pede confirmação |
+| `--no-wait` | — | não acompanha; mostra só o identificador |
+
+```
+secret reapply "Kerdos DB"
+```
+
+#### `secret schedule`
+
+Sem opções, mostra a rotação automática da fonte. A próxima rotação fica para N dias depois do momento em que a agenda é ativada ou do intervalo alterado.
+
+```
+secret schedule <fonte> [--every <dias> | --pause | --resume | --off]
+```
+
+Também: `agenda`.
+
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `--every <dias>` | — | ativa a rotação automática a cada N dias (1 a 365) |
+| `--pause` | — | pausa a rotação automática |
+| `--resume` | — | retoma a rotação automática |
+| `--off` | — | remove a rotação automática (fica só manual) |
+
+```
+secret schedule "Kerdos DB" --every 30
+secret schedule "Kerdos DB" --pause
+secret schedule "Kerdos DB"
+```
+
+#### `secret history`
+
+Rotações da fonte, mais recentes primeiro.
+
+```
+secret history <fonte> [--page <n>]
+```
+
+Também: `historico`.
+
+| Opção | Padrão | Descrição |
+| --- | --- | --- |
+| `--page <n>` | 1 | página |
+
+```
+secret history "Kerdos DB"
+```
+
 ## Cadastro
 
 ### `project` — projetos gerenciados
@@ -1175,10 +1459,11 @@ Também: `abrir`.
 
 | Argumento | Descrição |
 | --- | --- |
-| `<destino>` | overview, visao, inicio, projects, projetos, schedules, agendas, history, historico, settings, config, console ou nome do projeto |
+| `<destino>` | overview, visao, inicio, projects, projetos, schedules, agendas, history, historico, logs, costs, custos, secrets, segredos, users, usuarios, settings, config, console ou nome do projeto |
 
 ```
 open history
+open secrets
 open loja
 ```
 
