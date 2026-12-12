@@ -1,6 +1,7 @@
 // Tema da interface: segue o sistema por padrão; a escolha manual fica neste navegador.
 // O script inline do index.html aplica a mesma regra antes da primeira pintura.
 
+import { Mode, applyMode } from '@cloudscape-design/global-styles'
 import { useSyncExternalStore } from 'react'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
@@ -26,7 +27,7 @@ export function resolveTheme(pref: ThemePreference): Theme {
 
 export function applyTheme(pref: ThemePreference = readTheme()): Theme {
   const theme = resolveTheme(pref)
-  document.documentElement.dataset.theme = theme
+  applyMode(theme === 'dark' ? Mode.Dark : Mode.Light)
   return theme
 }
 

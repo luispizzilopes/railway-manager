@@ -1,0 +1,71 @@
+{
+  "appLayout": {
+    "navigation": "Side navigation",
+    "navigationToggle": "Open navigation",
+    "navigationClose": "Close navigation",
+    "tools": "Help panel",
+    "toolsToggle": "Open help panel",
+    "toolsClose": "Close help panel",
+    "splitPanel": "Details panel",
+    "splitPanelToggle": "Open details panel",
+    "splitPanelClose": "Close details panel"
+  },
+  "topNav": {
+    "label": "Top bar",
+    "overflow": "More",
+    "search": "Search screen or action",
+    "searchPlaceholder": "Search screen or action (Ctrl+K)",
+    "searchEmpty": "Nothing found",
+    "searchLoading": "Searching",
+    "goTo": "Go to",
+    "user": "User menu",
+    "theme": "Theme",
+    "themeSystem": "Follow system",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "density": "Density",
+    "densityComfortable": "Comfortable",
+    "densityCompact": "Compact",
+    "language": "Language",
+    "switchToCli": "Switch to CLI mode",
+    "logout": "Sign out",
+    "searchIcon": "Search",
+    "searchDismiss": "Close search",
+    "overflowTitle": "Menu",
+    "overflowBack": "Back",
+    "overflowDismiss": "Close menu",
+    "services": "Services"
+  },
+  "breadcrumbs": {
+    "label": "Breadcrumbs",
+    "expand": "Show path",
+    "home": "Home"
+  },
+  "table": {
+    "filterPlaceholder": "Filter",
+    "filterAria": "Filter",
+    "count_one": "{{count}} match",
+    "count_other": "{{count}} matches",
+    "empty": "Nothing to show",
+    "clearFilter": "Clear filter",
+    "noMatch": "No results",
+    "noMatchHint": "No items match the filter.",
+    "selectionGroup": "Item selection",
+    "selectItem": "Select {{item}}",
+    "selectAll": "Select all",
+    "columnsPreferences": "Preferences",
+    "pageSize": "Items per page",
+    "pageSizeOption": "{{count}} items",
+    "wrapLines": "Wrap lines",
+    "stripedRows": "Striped rows",
+    "density": "Compact mode",
+    "visibleColumns": "Visible columns",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "pageSizeTitle": "Page size",
+    "columnsTitle": "Columns"
+  },
+  "status": {
+    "loading": "Loading"
+  }
+}

@@ -1,19 +1,34 @@
+import Alert from '@cloudscape-design/components/alert'
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Checkbox from '@cloudscape-design/components/checkbox'
+import Container from '@cloudscape-design/components/container'
+import ContentLayout from '@cloudscape-design/components/content-layout'
+import ExpandableSection from '@cloudscape-design/components/expandable-section'
+import Form from '@cloudscape-design/components/form'
+import FormField from '@cloudscape-design/components/form-field'
+import Header from '@cloudscape-design/components/header'
+import Input from '@cloudscape-design/components/input'
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs'
+import Select from '@cloudscape-design/components/select'
+import SpaceBetween from '@cloudscape-design/components/space-between'
+import StatusIndicator from '@cloudscape-design/components/status-indicator'
+import Table from '@cloudscape-design/components/table'
+import Tabs from '@cloudscape-design/components/tabs'
 import { useQuery } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 
+import { useBreadcrumbTail } from '@/app/layout/breadcrumbs'
 import { api, isUuid } from '@/shared/api/client'
 import type { InstanceImportReport, InstanceView, PowerKind, PowerTarget, Project } from '@/shared/api/types'
 import { ConfirmDialog, Modal } from '@/shared/components/Modal/Modal'
 import { OperationFlow } from '@/shared/components/OperationFlow/OperationFlow'
-import { FreshnessNote, StateChip } from '@/shared/components/StateChip/StateChip'
-import { Button } from '@/shared/ui/Button/Button'
-import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
-import { Field, Input, Select } from '@/shared/ui/Field/Field'
-import { ProjectDomains } from '@/shared/ui/ProjectDomains/ProjectDomains'
-import { Table } from '@/shared/ui/Table/Table'
-import { Tabs } from '@/shared/ui/Tabs/Tabs'
+import { ProjectDomains } from '@/shared/components/ProjectDomains/ProjectDomains'
+import { RouterLink } from '@/shared/components/RouterLink/RouterLink'
+import { FreshnessNote, ServiceStatus } from '@/shared/components/ServiceStatus/ServiceStatus'
+import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
 import { errorMessage } from '@/shared/i18n/errors'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { KIND_LABEL, SYNC_LABEL, formatDays, relativeTime } from '@/shared/lib/format'
@@ -47,21 +62,24 @@ export function AssociateForm({ projectId, onDone }: { projectId: string; onDone
   }
 
   return (
-    <form className="stack" onSubmit={submit} aria-label={t('associate.label')}>
-      <div className="form-grid">
-        <Field label={t('associate.serviceId')} error={touched && serviceInvalid ? t('associate.invalid') : undefined}>
-          {(p) => <Input {...p} className="mono" value={service} onChange={(e) => setService(e.target.value)} />}
-        </Field>
-        <Field label={t('associate.environmentId')} error={touched && environmentInvalid ? t('associate.invalid') : undefined}>
-          {(p) => <Input {...p} className="mono" value={environment} onChange={(e) => setEnvironment(e.target.value)} />}
-        </Field>
-      </div>
-      <ErrorState error={associate.error} />
-      <div className="row">
-        <Button variant="primary" type="submit" loading={associate.isPending}>
-          {t('associate.submit')}
-        </Button>
-      </div>
+    <form onSubmit={submit} aria-label={t('associate.label')}>
+      <Form
+        actions={
+          <Button variant="primary" formAction="submit" loading={associate.isPending}>
+            {t('associate.submit')}
+          </Button>
+        }
+      >
+        <SpaceBetween size="m">
+          <FormField label={t('associate.serviceId')} errorText={touched && serviceInvalid ? t('associate.invalid') : undefined}>
+            <Input value={service} invalid={touched && serviceInvalid} onChange={(e) => setService(e.detail.value)} />
+          </FormField>
+          <FormField label={t('associate.environmentId')} errorText={touched && environmentInvalid ? t('associate.invalid') : undefined}>
+            <Input value={environment} invalid={touched && environmentInvalid} onChange={(e) => setEnvironment(e.detail.value)} />
+          </FormField>
+          <ErrorState error={associate.error} />
+        </SpaceBetween>
+      </Form>
     </form>
   )
 }
@@ -96,64 +114,62 @@ function ImportInstances({ projectId, onClose }: { projectId: string; onClose: (
   const ephemeral = discovery.data?.environments.filter((e) => e.environment.is_ephemeral) ?? []
 
   const renderEnv = (env: (typeof regular)[number]) => (
-    <div key={env.environment.id}>
-      <div className="group-title">{env.environment.name}</div>
+    <SpaceBetween size="xs" key={env.environment.id}>
+      <Header variant="h3">{env.environment.name}</Header>
       {env.instances.length === 0 ? (
-        <p className="subtle">{t('import.none')}</p>
+        <Box color="text-body-secondary">{t('import.none')}</Box>
       ) : (
-        <ul className="check-list">
-          {env.instances.map((i) => {
-            const k = key(env.environment.id, i.service_id)
-            return (
-              <li key={k}>
-                <label>
-                  <input
-                    type="checkbox"
-                    disabled={i.managed}
-                    checked={i.managed || selected.includes(k)}
-                    onChange={() => toggle(k)}
-                  />
-                  <span>{i.service_name}</span>
-                </label>
-                <StateChip state={i.state} />
-                {i.managed && <span className="subtle">{t('import.managed')}</span>}
-              </li>
-            )
-          })}
-        </ul>
+        env.instances.map((i) => {
+          const k = key(env.environment.id, i.service_id)
+          return (
+            <SpaceBetween direction="horizontal" size="s" key={k} alignItems="center">
+              <Checkbox disabled={i.managed} checked={i.managed || selected.includes(k)} onChange={() => toggle(k)}>
+                {i.service_name}
+              </Checkbox>
+              <ServiceStatus state={i.state} />
+              {i.managed && <Box color="text-body-secondary">{t('import.managed')}</Box>}
+            </SpaceBetween>
+          )
+        })
       )}
-    </div>
+    </SpaceBetween>
   )
 
   return (
     <Modal
       title={t('import.title')}
       onClose={onClose}
+      size="large"
       footer={
         <>
-          <Button onClick={onClose}>{t('ui.close', { ns: 'common' })}</Button>
+          <Button variant="link" onClick={onClose}>
+            {t('ui.close', { ns: 'common' })}
+          </Button>
           <Button variant="primary" disabled={selected.length === 0} loading={importMany.isPending} onClick={() => importMany.mutate()}>
             {t('discover.import', { count: selected.length || '' })}
           </Button>
         </>
       }
     >
-      <ErrorState error={discovery.error ?? importMany.error} onRetry={discovery.error ? () => void discovery.refetch() : undefined} />
-      {report && (
-        <div className="alert alert-success" role="status">
-          {t('import.reportImported', { count: report.imported.length })}
-          {report.already_managed.length > 0 && t('import.reportAlready', { count: report.already_managed.length })}
-          {report.failed.length > 0 && t('import.reportFailed', { count: report.failed.length })}.
-        </div>
-      )}
-      {discovery.isPending && <Skeleton lines={4} label={t('discover.querying')} />}
-      {regular.map(renderEnv)}
-      {ephemeral.length > 0 && (
-        <details>
-          <summary className="section-title">{t('import.ephemeral', { count: ephemeral.length })}</summary>
-          {ephemeral.map(renderEnv)}
-        </details>
-      )}
+      <SpaceBetween size="m">
+        <ErrorState error={discovery.error ?? importMany.error} onRetry={discovery.error ? () => void discovery.refetch() : undefined} />
+        {report && (
+          <Alert type="success">
+            <span role="status">
+              {t('import.reportImported', { count: report.imported.length })}
+              {report.already_managed.length > 0 && t('import.reportAlready', { count: report.already_managed.length })}
+              {report.failed.length > 0 && t('import.reportFailed', { count: report.failed.length })}.
+            </span>
+          </Alert>
+        )}
+        {discovery.isPending && <Skeleton label={t('discover.querying')} />}
+        {regular.map(renderEnv)}
+        {ephemeral.length > 0 && (
+          <ExpandableSection headerText={t('import.ephemeral', { count: ephemeral.length })}>
+            <SpaceBetween size="m">{ephemeral.map(renderEnv)}</SpaceBetween>
+          </ExpandableSection>
+        )}
+      </SpaceBetween>
     </Modal>
   )
 }
@@ -174,21 +190,25 @@ function EditProject({ project, onClose }: { project: Project; onClose: () => vo
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>{t('ui.cancel', { ns: 'common' })}</Button>
+          <Button variant="link" onClick={onClose}>
+            {t('ui.cancel', { ns: 'common' })}
+          </Button>
           <Button variant="primary" onClick={() => save.mutate()} loading={save.isPending}>
             {t('edit.save')}
           </Button>
         </>
       }
     >
-      <p className="subtle">{t('edit.hint')}</p>
-      <Field label={t('edit.name')}>
-        {(p) => <Input {...p} value={name} placeholder={project.name} onChange={(e) => setName(e.target.value)} />}
-      </Field>
-      <Field label={t('edit.description')}>
-        {(p) => <Input {...p} value={description} onChange={(e) => setDescription(e.target.value)} />}
-      </Field>
-      <ErrorState error={save.error} />
+      <SpaceBetween size="m">
+        <Box color="text-body-secondary">{t('edit.hint')}</Box>
+        <FormField label={t('edit.name')}>
+          <Input value={name} placeholder={project.name} onChange={(e) => setName(e.detail.value)} />
+        </FormField>
+        <FormField label={t('edit.description')}>
+          <Input value={description} onChange={(e) => setDescription(e.detail.value)} />
+        </FormField>
+        <ErrorState error={save.error} />
+      </SpaceBetween>
     </Modal>
   )
 }
@@ -238,281 +258,270 @@ export function ProjectDetail() {
   const views = instances.data?.instances ?? []
   const shown = envFilter ? views.filter((v) => v.environment.id === envFilter) : views
   const name = p?.display_name ?? p?.name ?? ''
+  useBreadcrumbTail(p ? name : null)
 
   if (project.error) return <ErrorState error={project.error} onRetry={() => void project.refetch()} />
-  if (!p) return <Skeleton lines={4} label={t('detail.loading')} />
+  if (!p) return <Skeleton label={t('detail.loading')} />
+
+  const domains = dashboard.data?.projects.find((c) => c.project.id === id)?.custom_domains
+  const envOptions = [{ value: '', label: t('detail.allEnvs') }, ...(environments.data?.environments ?? []).map((e) => ({ value: e.id, label: e.name }))]
+
+  const servicesTab = (
+    <SpaceBetween size="m">
+      <Table
+        variant="container"
+        ariaLabels={{ tableLabel: t('detail.servicesTable') }}
+        items={shown}
+        trackBy={(v) => v.instance.id}
+        header={
+          <Header
+            variant="h2"
+            counter={`(${views.length})`}
+            actions={
+              <SpaceBetween direction="horizontal" size="xs">
+                <Select
+                  ariaLabel={t('detail.filterEnv')}
+                  selectedOption={envOptions.find((o) => o.value === envFilter) ?? envOptions[0]}
+                  options={envOptions}
+                  onChange={(e) => setEnvFilter(e.detail.selectedOption.value ?? '')}
+                />
+                {canOperate &&
+                  (['start', 'stop'] as const).map((kind) => (
+                    <Button
+                      key={kind}
+                      disabled={!ready || shown.length === 0}
+                      onClick={() =>
+                        setFlow({
+                          kind,
+                          target: { type: 'project', project_id: id, environment_id: envFilter || null },
+                          title: t(envFilter ? 'detail.titleEnv' : 'detail.titleAll', { kind: KIND_LABEL[kind], name }),
+                          confirm: true,
+                        })
+                      }
+                    >
+                      {t(kind === 'start' ? (envFilter ? 'detail.startEnv' : 'detail.startAll') : envFilter ? 'detail.stopEnv' : 'detail.stopAll')}
+                    </Button>
+                  ))}
+                {canManage && <Button onClick={() => setModal('associate')}>{t('detail.associateById')}</Button>}
+                {canManage && (
+                  <Button variant="primary" onClick={() => setModal('import')} disabled={!ready}>
+                    {t('detail.importFromRailway')}
+                  </Button>
+                )}
+              </SpaceBetween>
+            }
+          >
+            {t('detail.services')}
+          </Header>
+        }
+        empty={<EmptyState title={t('detail.noServices')}>{t('detail.noServicesBody')}</EmptyState>}
+        columnDefinitions={[
+          {
+            id: 'service',
+            header: t('detail.service'),
+            cell: (v) => (
+              <SpaceBetween size="xxs">
+                {v.service.name}
+                <Box variant="code" fontSize="body-s">
+                  {v.service.railway_service_id.slice(0, 8)}
+                </Box>
+              </SpaceBetween>
+            ),
+          },
+          { id: 'environment', header: t('detail.environment'), cell: (v) => v.environment.name },
+          {
+            id: 'state',
+            header: t('detail.state'),
+            cell: (v) => <ServiceStatus state={v.instance.observed_state} freshness={cards.get(v.instance.id)?.freshness ?? 'stale'} />,
+          },
+          {
+            id: 'reading',
+            header: t('detail.reading'),
+            cell: (v) =>
+              v.instance.not_found ? (
+                <Box variant="small" color="text-status-error">
+                  {t('detail.notFound')}
+                </Box>
+              ) : (
+                <FreshnessNote freshness={cards.get(v.instance.id)?.freshness ?? 'stale'} observedAt={v.instance.last_observed_at} error={v.instance.last_sync_error} />
+              ),
+          },
+          {
+            id: 'actions',
+            header: <span />,
+            cell: (v) => {
+              const card = cards.get(v.instance.id)
+              const off = v.instance.observed_state === 'stopped' || v.instance.observed_state === 'failed'
+              return (
+                <SpaceBetween direction="horizontal" size="xs">
+                  {canOperate && (
+                    <Button
+                      disabled={!ready || v.instance.not_found || card?.busy}
+                      onClick={() =>
+                        setFlow({
+                          kind: off ? 'start' : 'stop',
+                          target: { type: 'instance', instance_id: v.instance.id },
+                          title: t('detail.actionTitle', { kind: off ? t('detail.start') : t('detail.stop'), service: v.service.name, environment: v.environment.name }),
+                          confirm: false,
+                        })
+                      }
+                    >
+                      {off ? t('detail.start') : t('detail.stop')}
+                    </Button>
+                  )}
+                  <Button
+                    ariaLabel={t('detail.logsOf', { service: v.service.name, environment: v.environment.name })}
+                    ariaExpanded={logsFor?.instance.id === v.instance.id}
+                    disabled={v.instance.not_found}
+                    onClick={() => {
+                      setLogFilters(DEFAULT_FILTERS)
+                      setLogsFor(logsFor?.instance.id === v.instance.id ? null : v)
+                    }}
+                  >
+                    {t('detail.logs')}
+                  </Button>
+                  {canManage && (
+                    <Button variant="inline-link" onClick={() => setRemoveInstance(v)}>
+                      {t('detail.remove')}
+                    </Button>
+                  )}
+                </SpaceBetween>
+              )
+            },
+          },
+        ]}
+      />
+      {logsFor && (
+        <LogsPanel
+          // Trocar de serviço recomeça o painel (filtros e acompanhamento).
+          key={logsFor.instance.id}
+          instanceId={logsFor.instance.id}
+          filters={logFilters}
+          onChange={setLogFilters}
+          fileName={`${name}-${logsFor.service.name}-${logsFor.environment.name}`}
+          title={t('detail.logsOf', { service: logsFor.service.name, environment: logsFor.environment.name })}
+          actions={
+            <SpaceBetween direction="horizontal" size="xs">
+              <RouterLink to={`/logs?${filtersToParams(logFilters, new URLSearchParams({ instance: logsFor.instance.id })).toString()}`}>
+                {t('detail.fullScreen')}
+              </RouterLink>
+              <Button variant="inline-link" onClick={() => setLogsFor(null)}>
+                {t('detail.close')}
+              </Button>
+            </SpaceBetween>
+          }
+        />
+      )}
+    </SpaceBetween>
+  )
+
+  const environmentsTab = (
+    <Table
+      variant="container"
+      ariaLabels={{ tableLabel: t('detail.envTable') }}
+      loading={!environments.data}
+      loadingText={t('detail.loading')}
+      items={environments.data?.environments ?? []}
+      trackBy="id"
+      empty={<EmptyState title={t('detail.noEnvironments')}>{t('detail.noEnvironmentsBody')}</EmptyState>}
+      header={<Header variant="h2" counter={`(${environments.data?.environments.length ?? 0})`}>{t('detail.tabEnvironments')}</Header>}
+      columnDefinitions={[
+        { id: 'name', header: t('detail.environment'), cell: (e) => <Box variant="code">{e.name}</Box> },
+        { id: 'type', header: t('detail.type'), cell: (e) => (e.is_ephemeral ? t('detail.ephemeralPr') : t('detail.permanent')) },
+        { id: 'managed', header: t('detail.managedServices'), cell: (e) => views.filter((v) => v.environment.id === e.id).length },
+      ]}
+    />
+  )
+
+  const schedulesTab = (
+    <SpaceBetween size="m">
+      <ErrorState error={schedules.error} onRetry={() => void schedules.refetch()} />
+      <Table
+        variant="container"
+        ariaLabels={{ tableLabel: t('detail.schedulesTable') }}
+        loading={schedules.isPending}
+        loadingText={t('detail.loading')}
+        items={schedules.data?.schedules ?? []}
+        trackBy={(v) => v.schedule.id}
+        header={<Header variant="h2" counter={`(${schedules.data?.schedules.length ?? 0})`}>{t('detail.tabSchedules')}</Header>}
+        empty={
+          <EmptyState title={t('detail.noSchedules')} action={<RouterLink to="/schedules">{t('detail.goSchedules')}</RouterLink>}>
+            {t('detail.noSchedulesBody')}
+          </EmptyState>
+        }
+        columnDefinitions={[
+          { id: 'name', header: t('detail.schedule'), cell: ({ schedule: sc }) => <RouterLink to="/schedules">{sc.name}</RouterLink> },
+          { id: 'days', header: t('detail.days'), cell: ({ schedule: sc }) => formatDays(sc.days) },
+          {
+            id: 'status',
+            header: t('detail.status'),
+            cell: ({ schedule: sc }) => (
+              <StatusIndicator type={sc.paused_reason ? 'warning' : sc.enabled ? 'success' : 'stopped'}>
+                {sc.paused_reason ? t('detail.paused') : sc.enabled ? t('detail.active') : t('detail.disabled')}
+              </StatusIndicator>
+            ),
+          },
+        ]}
+      />
+    </SpaceBetween>
+  )
 
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <p className="crumb">
-            <Link to="/projects">{t('detail.crumb')}</Link> /
-          </p>
-          <h1>{name}</h1>
-          <ProjectDomains domains={dashboard.data?.projects.find((c) => c.project.id === id)?.custom_domains} />
-          <p className="muted">
-            <span className="mono">{p.railway_project_id}</span> · {SYNC_LABEL[p.sync_status]} {relativeTime(p.last_synced_at)}
-          </p>
-          {p.description && <p className="muted">{p.description}</p>}
-        </div>
-        <div className="row">
-          {canOperate && (
-            <Button onClick={() => sync.mutate()} loading={sync.isPending} disabled={!ready}>
-              {sync.isPending ? t('detail.syncing') : t('detail.sync')}
-            </Button>
-          )}
-          {canManage && <Button onClick={() => setModal('edit')}>{t('detail.edit')}</Button>}
-          {canManage && (
-            <Button variant="ghost" onClick={() => setModal('remove')}>
-              {t('detail.unmanage')}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="stack">
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          description={<ProjectDomains domains={domains} />}
+          actions={
+            <SpaceBetween direction="horizontal" size="xs">
+              {canManage && <Button onClick={() => setModal('remove')}>{t('detail.unmanage')}</Button>}
+              {canManage && <Button onClick={() => setModal('edit')}>{t('detail.edit')}</Button>}
+              {canOperate && (
+                <Button variant="primary" onClick={() => sync.mutate()} loading={sync.isPending} disabled={!ready}>
+                  {sync.isPending ? t('detail.syncing') : t('detail.sync')}
+                </Button>
+              )}
+            </SpaceBetween>
+          }
+        >
+          {name}
+        </Header>
+      }
+    >
+      <SpaceBetween size="l">
         <ErrorState error={instances.error} onRetry={() => void instances.refetch()} />
-        {p.sync_status === 'not_found' && (
-          <div className="alert alert-danger">{t('detail.gone')}</div>
-        )}
+        {p.sync_status === 'not_found' && <Alert type="error">{t('detail.gone')}</Alert>}
+
+        <Container>
+          <KeyValuePairs
+            columns={3}
+            items={[
+              { label: t('list.railwayId'), value: <Box variant="code">{p.railway_project_id}</Box> },
+              { label: t('list.sync'), value: `${SYNC_LABEL[p.sync_status]} ${relativeTime(p.last_synced_at)}` },
+              ...(p.description ? [{ label: t('edit.description'), value: p.description }] : []),
+            ]}
+          />
+        </Container>
 
         <Tabs
-          label={t('detail.sections')}
-          value={tab}
-          onChange={setTab}
-          items={[
-            { id: 'services', label: t('detail.tabServices'), count: views.length },
-            { id: 'environments', label: t('detail.tabEnvironments'), count: environments.data?.environments.length },
-            { id: 'schedules', label: t('detail.tabSchedules'), count: schedules.data?.schedules.length },
+          ariaLabel={t('detail.sections')}
+          activeTabId={tab}
+          onChange={(e) => setTab(e.detail.activeTabId)}
+          tabs={[
+            { id: 'services', label: `${t('detail.tabServices')} (${views.length})`, content: tab === 'services' ? servicesTab : null },
+            {
+              id: 'environments',
+              label: environments.data ? `${t('detail.tabEnvironments')} (${environments.data.environments.length})` : t('detail.tabEnvironments'),
+              content: tab === 'environments' ? environmentsTab : null,
+            },
+            {
+              id: 'schedules',
+              label: schedules.data ? `${t('detail.tabSchedules')} (${schedules.data.schedules.length})` : t('detail.tabSchedules'),
+              content: tab === 'schedules' ? schedulesTab : null,
+            },
           ]}
         />
-
-        {tab === 'environments' && (
-          <div className="card">
-            {!environments.data ? (
-              <Skeleton lines={3} />
-            ) : environments.data.environments.length === 0 ? (
-              <EmptyState title={t('detail.noEnvironments')}>{t('detail.noEnvironmentsBody')}</EmptyState>
-            ) : (
-              <Table label={t('detail.envTable')}>
-                <thead>
-                  <tr>
-                    <th>{t('detail.environment')}</th>
-                    <th>{t('detail.type')}</th>
-                    <th className="num">{t('detail.managedServices')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {environments.data.environments.map((e) => (
-                    <tr key={e.id}>
-                      <td className="mono">{e.name}</td>
-                      <td>{e.is_ephemeral ? t('detail.ephemeralPr') : t('detail.permanent')}</td>
-                      <td className="num">{views.filter((v) => v.environment.id === e.id).length}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            )}
-          </div>
-        )}
-
-        {tab === 'schedules' && (
-          <div className="card">
-            <ErrorState error={schedules.error} onRetry={() => void schedules.refetch()} />
-            {schedules.isPending ? (
-              <Skeleton lines={3} />
-            ) : schedules.data && schedules.data.schedules.length === 0 ? (
-              <EmptyState
-                title={t('detail.noSchedules')}
-                action={
-                  <Link to="/schedules" className="btn">
-                    {t('detail.goSchedules')}
-                  </Link>
-                }
-              >
-                {t('detail.noSchedulesBody')}
-              </EmptyState>
-            ) : (
-              <Table label={t('detail.schedulesTable')}>
-                <thead>
-                  <tr>
-                    <th>{t('detail.schedule')}</th>
-                    <th>{t('detail.days')}</th>
-                    <th>{t('detail.status')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {schedules.data?.schedules.map(({ schedule: sc }) => (
-                    <tr key={sc.id}>
-                      <td>
-                        <Link to="/schedules">{sc.name}</Link>
-                      </td>
-                      <td>{formatDays(sc.days)}</td>
-                      <td>{sc.paused_reason ? t('detail.paused') : sc.enabled ? t('detail.active') : t('detail.disabled')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            )}
-          </div>
-        )}
-
-        {tab === 'services' && (
-        <div className="card">
-          <div className="card-head">
-            <h3>{t('detail.services')}</h3>
-            <Select
-              style={{ width: 'auto' }}
-              aria-label={t('detail.filterEnv')}
-              value={envFilter}
-              onChange={(e) => setEnvFilter(e.target.value)}
-            >
-              <option value="">{t('detail.allEnvs')}</option>
-              {environments.data?.environments.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </Select>
-            <span className="spacer" />
-            {canOperate && (['start', 'stop'] as const).map((kind) => (
-              <Button
-                key={kind}
-                size="sm"
-                disabled={!ready || shown.length === 0}
-                onClick={() =>
-                  setFlow({
-                    kind,
-                    target: { type: 'project', project_id: id, environment_id: envFilter || null },
-                    title: t(envFilter ? 'detail.titleEnv' : 'detail.titleAll', { kind: KIND_LABEL[kind], name }),
-                    confirm: true,
-                  })
-                }
-              >
-                {t(kind === 'start' ? (envFilter ? 'detail.startEnv' : 'detail.startAll') : envFilter ? 'detail.stopEnv' : 'detail.stopAll')}
-              </Button>
-            ))}
-            {canManage && (
-              <>
-                <Button size="sm" onClick={() => setModal('associate')}>
-                  {t('detail.associateById')}
-                </Button>
-                <Button size="sm" variant="primary" onClick={() => setModal('import')} disabled={!ready}>
-                  {t('detail.importFromRailway')}
-                </Button>
-              </>
-            )}
-          </div>
-          {views.length === 0 ? (
-            <EmptyState title={t('detail.noServices')}>{t('detail.noServicesBody')}</EmptyState>
-          ) : (
-            <Table label={t('detail.servicesTable')}>
-                <thead>
-                  <tr>
-                    <th>{t('detail.service')}</th>
-                    <th>{t('detail.environment')}</th>
-                    <th>{t('detail.state')}</th>
-                    <th>{t('detail.reading')}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((v) => {
-                    const card = cards.get(v.instance.id)
-                    const freshness = card?.freshness ?? 'stale'
-                    const off = v.instance.observed_state === 'stopped' || v.instance.observed_state === 'failed'
-                    return (
-                      <tr key={v.instance.id}>
-                        <td>
-                          {v.service.name}
-                          <div className="subtle mono">{v.service.railway_service_id.slice(0, 8)}</div>
-                        </td>
-                        <td>{v.environment.name}</td>
-                        <td>
-                          <StateChip state={v.instance.observed_state} freshness={freshness} />
-                        </td>
-                        <td>
-                          {v.instance.not_found ? (
-                            <span className="freshness freshness-unavailable">{t('detail.notFound')}</span>
-                          ) : (
-                            <FreshnessNote
-                              freshness={freshness}
-                              observedAt={v.instance.last_observed_at}
-                              error={v.instance.last_sync_error}
-                            />
-                          )}
-                        </td>
-                        <td className="num">
-                          <div className="row" style={{ justifyContent: 'flex-end' }}>
-                            {canOperate && (
-                            <Button
-                              size="sm"
-                              disabled={!ready || v.instance.not_found || card?.busy}
-                              onClick={() =>
-                                setFlow({
-                                  kind: off ? 'start' : 'stop',
-                                  target: { type: 'instance', instance_id: v.instance.id },
-                                  title: t('detail.actionTitle', { kind: off ? t('detail.start') : t('detail.stop'), service: v.service.name, environment: v.environment.name }),
-                                  confirm: false,
-                                })
-                              }
-                            >
-                              {off ? t('detail.start') : t('detail.stop')}
-                            </Button>
-                            )}
-                            <Button
-                              size="sm"
-                              aria-label={t('detail.logsOf', { service: v.service.name, environment: v.environment.name })}
-                              aria-pressed={logsFor?.instance.id === v.instance.id}
-                              disabled={v.instance.not_found}
-                              onClick={() => {
-                                setLogFilters(DEFAULT_FILTERS)
-                                setLogsFor(logsFor?.instance.id === v.instance.id ? null : v)
-                              }}
-                            >
-                              {t('detail.logs')}
-                            </Button>
-                            {canManage && (
-                              <Button size="sm" variant="ghost" onClick={() => setRemoveInstance(v)}>
-                                {t('detail.remove')}
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-            </Table>
-          )}
-          {logsFor && (
-            <LogsPanel
-              // Trocar de serviço recomeça o painel (filtros e acompanhamento).
-              key={logsFor.instance.id}
-              instanceId={logsFor.instance.id}
-              filters={logFilters}
-              onChange={setLogFilters}
-              fileName={`${name}-${logsFor.service.name}-${logsFor.environment.name}`}
-              title={t('detail.logsOf', { service: logsFor.service.name, environment: logsFor.environment.name })}
-              actions={
-                <>
-                  <Link
-                    className="btn btn-sm"
-                    to={`/logs?${filtersToParams(logFilters, new URLSearchParams({ instance: logsFor.instance.id })).toString()}`}
-                  >
-                    {t('detail.fullScreen')}
-                  </Link>
-                  <Button size="sm" variant="ghost" onClick={() => setLogsFor(null)}>
-                    {t('detail.close')}
-                  </Button>
-                </>
-              }
-            />
-          )}
-        </div>
-        )}
-      </div>
+      </SpaceBetween>
 
       {modal === 'import' && <ImportInstances projectId={id} onClose={() => setModal(null)} />}
       {modal === 'associate' && (
@@ -525,12 +534,12 @@ export function ProjectDetail() {
         <ConfirmDialog
           title={t('detail.removeTitle')}
           message={
-            <>
+            <SpaceBetween size="s">
               <p>
                 <Trans t={t} i18nKey="detail.removeBody" values={{ name }} components={{ 1: <strong /> }} />
               </p>
-              <p className="muted">{t('detail.removeNote')}</p>
-            </>
+              <Box color="text-body-secondary">{t('detail.removeNote')}</Box>
+            </SpaceBetween>
           }
           confirmLabel={t('detail.confirmRemove')}
           danger
@@ -562,6 +571,6 @@ export function ProjectDetail() {
         />
       )}
       {flow && <OperationFlow {...flow} onClose={() => setFlow(null)} />}
-    </>
+    </ContentLayout>
   )
 }

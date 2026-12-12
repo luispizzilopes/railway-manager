@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from './App'
 import { dashboard } from '@/test/fixtures'
-import { type Call, mockFetch, renderWithProviders, sessionAs } from '@/test/utils'
+import { type Call, mockFetch, openUserMenu, renderWithProviders, sessionAs } from '@/test/utils'
 
 describe('login', () => {
   beforeEach(() => window.localStorage.setItem('rm:mode', 'ui'))
@@ -44,7 +44,8 @@ describe('login', () => {
       'GET /api/dashboard': dashboard([], { integration_ready: false, projects: [] }),
     })
     renderWithProviders(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Sair' }))
+    await openUserMenu()
+    await userEvent.click(await screen.findByText('Sair'))
     expect(await screen.findByLabelText('Senha')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Visão geral' })).not.toBeInTheDocument()
     expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/session')).toBe(true)
@@ -102,7 +103,8 @@ describe('escolha entre interface gráfica e CLI', () => {
     expect(await screen.findByRole('heading', { name: 'Visão geral' })).toBeInTheDocument()
     expect(window.localStorage.getItem('rm:mode')).toBe('ui')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Modo CLI' }))
+    await openUserMenu()
+    await userEvent.click(await screen.findByText('Mudar para o modo CLI'))
     expect(await screen.findByText(/linha de comando · autenticado/)).toBeInTheDocument()
     expect(screen.queryByLabelText(/Senha/)).not.toBeInTheDocument()
   })
@@ -141,7 +143,8 @@ describe('celular', () => {
     renderWithProviders(<App />, { route: '/console' })
     expect(await screen.findByRole('heading', { name: 'Visão geral' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Console' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Modo CLI' })).not.toBeInTheDocument()
+    await openUserMenu()
+    expect(screen.queryByText('Mudar para o modo CLI')).not.toBeInTheDocument()
     ua.mockRestore()
   })
 })

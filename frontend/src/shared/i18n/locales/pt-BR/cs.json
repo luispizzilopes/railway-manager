@@ -1,0 +1,71 @@
+{
+  "appLayout": {
+    "navigation": "Navegação lateral",
+    "navigationToggle": "Abrir navegação",
+    "navigationClose": "Fechar navegação",
+    "tools": "Painel de ajuda",
+    "toolsToggle": "Abrir painel de ajuda",
+    "toolsClose": "Fechar painel de ajuda",
+    "splitPanel": "Painel de detalhes",
+    "splitPanelToggle": "Abrir painel de detalhes",
+    "splitPanelClose": "Fechar painel de detalhes"
+  },
+  "topNav": {
+    "label": "Barra superior",
+    "overflow": "Mais",
+    "search": "Buscar tela ou ação",
+    "searchPlaceholder": "Buscar tela ou ação (Ctrl+K)",
+    "searchEmpty": "Nada encontrado",
+    "searchLoading": "Buscando",
+    "goTo": "Ir para",
+    "user": "Menu do usuário",
+    "theme": "Tema",
+    "themeSystem": "Seguir o sistema",
+    "themeLight": "Claro",
+    "themeDark": "Escuro",
+    "density": "Densidade",
+    "densityComfortable": "Confortável",
+    "densityCompact": "Compacta",
+    "language": "Idioma",
+    "switchToCli": "Mudar para o modo CLI",
+    "logout": "Sair",
+    "searchIcon": "Buscar",
+    "searchDismiss": "Fechar busca",
+    "overflowTitle": "Menu",
+    "overflowBack": "Voltar",
+    "overflowDismiss": "Fechar menu",
+    "services": "Serviços"
+  },
+  "breadcrumbs": {
+    "label": "Trilha de navegação",
+    "expand": "Mostrar caminho",
+    "home": "Início"
+  },
+  "table": {
+    "filterPlaceholder": "Filtrar",
+    "filterAria": "Filtrar",
+    "count_one": "{{count}} correspondência",
+    "count_other": "{{count}} correspondências",
+    "empty": "Nada para mostrar",
+    "clearFilter": "Limpar filtro",
+    "noMatch": "Nenhum resultado",
+    "noMatchHint": "Nenhum item corresponde ao filtro.",
+    "selectionGroup": "Seleção de itens",
+    "selectItem": "Selecionar {{item}}",
+    "selectAll": "Selecionar todos",
+    "columnsPreferences": "Preferências",
+    "pageSize": "Itens por página",
+    "pageSizeOption": "{{count}} itens",
+    "wrapLines": "Quebrar linhas",
+    "stripedRows": "Linhas alternadas",
+    "density": "Modo compacto",
+    "visibleColumns": "Colunas visíveis",
+    "confirm": "Confirmar",
+    "cancel": "Cancelar",
+    "pageSizeTitle": "Tamanho da página",
+    "columnsTitle": "Colunas"
+  },
+  "status": {
+    "loading": "Carregando"
+  }
+}

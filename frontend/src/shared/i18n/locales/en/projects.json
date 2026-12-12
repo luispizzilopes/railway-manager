@@ -19,7 +19,12 @@
     "project": "Project",
     "railwayId": "Railway Project ID",
     "sync": "Sync",
-    "registered": "Registered"
+    "registered": "Registered",
+    "actions": "Actions",
+    "open": "Open project",
+    "selectRow": "Select {{name}}",
+    "selectAria": "Project selection",
+    "filterNone": "No project selected"
   },
   "register": {
     "label": "Register project",

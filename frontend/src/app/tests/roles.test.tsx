@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { App } from '@/app/App'
@@ -9,6 +10,12 @@ import { Projects } from '@/features/projects/components/Projects'
 import { Settings } from '@/features/settings/components/Settings'
 
 const PROJECTS = { projects: [] }
+
+// A barra superior pode recolher o menu em telas estreitas (jsdom não tem largura): usa o último gatilho.
+async function openUserMenu() {
+  const triggers = await screen.findAllByRole('button', { name: /Menu do usuário/, hidden: true })
+  await userEvent.click(triggers[triggers.length - 1])
+}
 
 describe('controles por papel', () => {
   it('viewer só consulta: sem ligar/desligar, sem atualizar e sem atualização automática', async () => {
@@ -56,16 +63,22 @@ describe('controles por papel', () => {
   })
 
   it('o item Usuários e o nome do usuário aparecem conforme o papel', async () => {
-    const routes = { 'GET /api/dashboard': dashboard([], { integration_ready: false, projects: [] }), 'GET /api/users': { users: [] } }
+    const routes = {
+      'GET /api/dashboard': dashboard([], { integration_ready: false, projects: [] }),
+      'GET /api/users': { users: [] },
+      'GET /api/projects': { projects: [] },
+    }
     mockFetch({ ...routes, 'GET /api/session': sessionAs('admin', 'ada') })
-    const admin = renderWithProviders(<App />)
-    expect(await screen.findByTestId('whoami')).toHaveTextContent('ada · Administrador')
+    const admin = renderWithProviders(<App />, { route: '/projects' })
+    await openUserMenu()
+    expect((await screen.findAllByText('Administrador')).length).toBeGreaterThan(0)
     expect(screen.queryByRole('link', { name: 'Usuários' })).not.toBeInTheDocument()
     admin.unmount()
 
     mockFetch({ ...routes, 'GET /api/session': sessionAs('master', 'chefe') })
-    renderWithProviders(<App />)
+    renderWithProviders(<App />, { route: '/projects' })
     await waitFor(() => expect(screen.getByRole('link', { name: 'Usuários' })).toBeInTheDocument())
-    expect(screen.getByTestId('whoami')).toHaveTextContent('chefe · Master')
+    await openUserMenu()
+    expect((await screen.findAllByText('Master')).length).toBeGreaterThan(0)
   })
 })

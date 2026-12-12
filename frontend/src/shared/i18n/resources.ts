@@ -12,6 +12,7 @@ import enUsers from './locales/en/users.json'
 import enConsole from './locales/en/console.json'
 import enCommon from './locales/en/common.json'
 import enCosts from './locales/en/costs.json'
+import enCs from './locales/en/cs.json'
 import enErrors from './locales/en/errors.json'
 import enSecrets from './locales/en/secrets.json'
 import ptAuth from './locales/pt-BR/auth.json'
@@ -25,10 +26,11 @@ import ptUsers from './locales/pt-BR/users.json'
 import ptConsole from './locales/pt-BR/console.json'
 import ptCommon from './locales/pt-BR/common.json'
 import ptCosts from './locales/pt-BR/costs.json'
+import ptCs from './locales/pt-BR/cs.json'
 import ptErrors from './locales/pt-BR/errors.json'
 import ptSecrets from './locales/pt-BR/secrets.json'
 
 export const resources = {
-  'pt-BR': { auth: ptAuth, console: ptConsole, users: ptUsers, logs: ptLogs, history: ptHistory, schedules: ptSchedules, projects: ptProjects, dashboard: ptDashboard, costs: ptCosts, secrets: ptSecrets, settings: ptSettings, common: ptCommon, errors: ptErrors },
-  en: { auth: enAuth, console: enConsole, users: enUsers, logs: enLogs, history: enHistory, schedules: enSchedules, projects: enProjects, dashboard: enDashboard, costs: enCosts, secrets: enSecrets, settings: enSettings, common: enCommon, errors: enErrors },
+  'pt-BR': { auth: ptAuth, console: ptConsole, users: ptUsers, logs: ptLogs, history: ptHistory, schedules: ptSchedules, projects: ptProjects, dashboard: ptDashboard, costs: ptCosts, secrets: ptSecrets, settings: ptSettings, common: ptCommon, cs: ptCs, errors: ptErrors },
+  en: { auth: enAuth, console: enConsole, users: enUsers, logs: enLogs, history: enHistory, schedules: enSchedules, projects: enProjects, dashboard: enDashboard, costs: enCosts, secrets: enSecrets, settings: enSettings, common: enCommon, cs: enCs, errors: enErrors },
 } as const

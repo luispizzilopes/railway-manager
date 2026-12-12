@@ -1,3 +1,6 @@
+import ContentLayout from '@cloudscape-design/components/content-layout'
+import Container from '@cloudscape-design/components/container'
+import Header from '@cloudscape-design/components/header'
 import { Trans, useTranslation } from 'react-i18next'
 
 import { Console } from './Console'
@@ -5,16 +8,16 @@ import { Console } from './Console'
 export function ConsolePage() {
   const { t } = useTranslation('console')
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{t('m.ui.consoleTitle')}</h1>
-          <p className="muted">
-            <Trans t={t} i18nKey="m.ui.pageIntro" components={{ 1: <code /> }} />
-          </p>
-        </div>
-      </div>
-      <Console variant="page" />
-    </>
+    <ContentLayout
+      header={
+        <Header variant="h1" description={<Trans t={t} i18nKey="m.ui.pageIntro" components={{ 1: <code /> }} />}>
+          {t('m.ui.consoleTitle')}
+        </Header>
+      }
+    >
+      <Container>
+        <Console variant="page" />
+      </Container>
+    </ContentLayout>
   )
 }

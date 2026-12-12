@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { BindingView, RotationDetail, SecretPlan, SecretRotation, SourceDetail, SourceSummary } from '@/shared/api/types'
-import { mockFetch, renderWithProviders, sessionAs } from '@/test/utils'
+import { chooseOption, mockFetch, renderWithProviders, rowOf, sessionAs } from '@/test/utils'
 import { Layout } from '@/app/layout/Layout'
 import { SecretSource } from './SecretSource'
 import { ProjectSecrets, Secrets } from './Secrets'
@@ -156,7 +156,7 @@ describe('tela Segredos', () => {
   it('lista os projetos com o total de fontes e a última rotação', async () => {
     mockFetch({ 'GET /api/projects': projects, 'GET /api/secret-sources': [summary(), summary({ id: 's-2', last_rotation: null })] })
     renderWithProviders(<Secrets />)
-    const rows = await screen.findAllByTestId('secret-project-row')
+    const rows = (await screen.findAllByTestId('secret-project-row')).map(rowOf)
     expect(within(rows[0]).getByRole('link', { name: 'Kerdos' })).toHaveAttribute('href', '/secrets/projects/p-1')
     expect(within(rows[0]).getByText('2')).toBeInTheDocument()
     expect(within(rows[0]).getByText('Concluída')).toBeInTheDocument()
@@ -176,7 +176,7 @@ describe('tela Segredos', () => {
     })
     renderWithProviders(<ProjectSecrets />, { route: '/secrets/projects/p-1', path: '/secrets/projects/:projectId' })
     expect(await screen.findByRole('heading', { name: 'Kerdos' })).toBeInTheDocument()
-    const rows = await screen.findAllByTestId('secret-source-row')
+    const rows = (await screen.findAllByTestId('secret-source-row')).map(rowOf)
     expect(rows).toHaveLength(2)
     expect(within(rows[0]).getByRole('link', { name: 'Kerdos DB' })).toHaveAttribute('href', '/secrets/s-1')
     expect(within(rows[0]).getByText('Banco Postgres')).toBeInTheDocument()
@@ -206,12 +206,12 @@ describe('tela Segredos', () => {
 
   it('o menu mostra Segredos só para admin e master', async () => {
     mockFetch({ 'GET /api/session': sessionAs('operator', 'otto') })
-    const { unmount } = renderWithProviders(<Layout onLogout={() => undefined} />)
+    const { unmount } = renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/projects' })
     await waitFor(() => expect(screen.getByRole('link', { name: 'Agendas' })).toBeInTheDocument())
     expect(screen.queryByRole('link', { name: 'Segredos' })).not.toBeInTheDocument()
     unmount()
     mockFetch({ 'GET /api/session': sessionAs('admin', 'ana') })
-    renderWithProviders(<Layout onLogout={() => undefined} />)
+    renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/projects' })
     expect(await screen.findByRole('link', { name: 'Segredos' })).toBeInTheDocument()
   })
 })
@@ -230,14 +230,14 @@ describe('rotacionar todos', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Rotacionar todos' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Rotacionar todas as fontes do projeto' })
-    const rows = within(dialog).getAllByTestId('batch-plan-row')
+    const rows = within(dialog).getAllByTestId('batch-plan-row').map(rowOf)
     expect(within(rows[0]).getByText('Kerdos DB')).toBeInTheDocument()
     expect(within(rows[0]).getAllByText('2')).toHaveLength(1)
     expect(within(rows[1]).getByText(/Plano não gerado/)).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Rotacionar 1 fonte' }))
 
     const progress = await screen.findByTestId('batch-progress')
-    const done = within(progress).getAllByTestId('batch-progress-row')
+    const done = within(progress).getAllByTestId('batch-progress-row').map(rowOf)
     expect(done).toHaveLength(1)
     expect(within(done[0]).getByRole('link', { name: 'Kerdos DB' })).toHaveAttribute('href', '/secrets/s-1')
     expect(await within(done[0]).findByText('Concluída')).toBeInTheDocument()
@@ -272,9 +272,10 @@ describe('fonte personalizada', () => {
     renderWithProviders(<ProjectSecrets />, { route: '/secrets/projects/p-1', path: '/secrets/projects/:projectId' })
     await userEvent.click((await screen.findAllByRole('button', { name: 'Nova fonte' }))[0])
     const form = await screen.findByRole('form', { name: 'Cadastrar fonte de segredo' })
-    await userEvent.selectOptions(await within(form).findByLabelText('Ambiente'), 'rw-env')
+    await within(form).findByText('Ambiente')
+    await chooseOption(/Ambiente/, 'production')
     await userEvent.click(within(form).getByRole('radio', { name: 'Personalizada' }))
-    await userEvent.selectOptions(within(form).getByLabelText('Serviço'), 'svc-api')
+    await chooseOption(/^Serviço/, 'Kerdos API')
     await userEvent.type(within(form).getByLabelText(/Variável com o segredo/), 'JWT_SECRET')
     const length = within(form).getByLabelText(/^Tamanho/)
     await userEvent.clear(length)
@@ -282,7 +283,7 @@ describe('fonte personalizada', () => {
     expect(within(form).getByRole('button', { name: 'Cadastrar' })).toBeDisabled()
     await userEvent.clear(length)
     await userEvent.type(length, '64')
-    await userEvent.selectOptions(within(form).getByLabelText('Caracteres'), 'hex')
+    await chooseOption(/Caracteres/, /hex/i)
     await userEvent.click(within(form).getByRole('button', { name: 'Cadastrar' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/secret-sources')).toBe(true))
     expect(calls.find((c) => c.method === 'POST' && c.url === '/api/secret-sources')?.body).toEqual({
@@ -312,7 +313,7 @@ describe('fonte personalizada', () => {
     expect(await screen.findByText(/Personalizada · JWT_SECRET/)).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Geração do valor' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Rotacionar' }))
-    const origin = await screen.findByTestId('plan-source')
+    const origin = rowOf(await screen.findByTestId('plan-source'))
     expect(within(origin).getByText('JWT_SECRET')).toBeInTheDocument()
     expect(within(origin).getByText('Redeploy')).toBeInTheDocument()
   })
@@ -324,10 +325,10 @@ describe('detalhe da fonte', () => {
     renderWithProviders(<SecretSource />, { route: '/secrets/s-1', path: '/secrets/:id' })
     expect(await screen.findByRole('link', { name: 'Kerdos' })).toHaveAttribute('href', '/secrets/projects/p-1')
     expect(screen.queryByRole('link', { name: 'Segredos' })).not.toBeInTheDocument()
-    const row = await screen.findByTestId('binding-row')
+    const row = rowOf(await screen.findByTestId('binding-row'))
     expect(within(row).getByText('ConnectionStrings__DefaultConnection')).toBeInTheDocument()
     expect(within(row).getByText('Host=db;Password=••••••••')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Rotacionar automaticamente' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Rotacionar automaticamente' })).toBeChecked()
     expect(await screen.findByTestId('rotation-history-row')).toBeInTheDocument()
   })
 
@@ -336,7 +337,8 @@ describe('detalhe da fonte', () => {
     renderWithProviders(<SecretSource />, { route: '/secrets/s-1', path: '/secrets/:id' })
     await userEvent.click(await screen.findByRole('button', { name: 'Adicionar vínculo' }))
     const form = screen.getByRole('form', { name: 'Vínculo com variável' })
-    await userEvent.selectOptions(await within(form).findByLabelText('Serviço consumidor'), 'i-api')
+    await within(form).findByText('Serviço consumidor')
+    await chooseOption(/Serviço consumidor/, /Kerdos API/)
     await userEvent.type(within(form).getByLabelText(/Variável de ambiente/), 'ConnectionStrings__DefaultConnection')
     const template = within(form).getByRole('textbox', { name: /^Template/ })
     await userEvent.type(template, 'Password=fixa')
@@ -368,13 +370,13 @@ describe('detalhe da fonte', () => {
     renderWithProviders(<SecretSource />, { route: '/secrets/s-1', path: '/secrets/:id' })
     await userEvent.click(await screen.findByRole('button', { name: 'Rotacionar' }))
     const dialog = await screen.findByRole('dialog', { name: 'Rotacionar segredo' })
-    const planned = within(dialog).getAllByTestId('plan-binding')
+    const planned = within(dialog).getAllByTestId('plan-binding').map(rowOf)
     expect(within(planned[1]).getByText('Sem redeploy (parado)')).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Rotacionar agora' }))
 
     const progress = await screen.findByTestId('rotation-progress')
     expect(within(progress).getByText('Falha parcial')).toBeInTheDocument()
-    const items = within(progress).getAllByTestId('rotation-item')
+    const items = within(progress).getAllByTestId('rotation-item').map(rowOf)
     expect(within(items[1]).getByText('Falhou')).toBeInTheDocument()
     expect(within(items[1]).getByText('Railway indisponível')).toBeInTheDocument()
     expect(calls.find((c) => c.url === '/api/secret-rotations')?.body).toEqual({ plan_id: 'plan-1' })

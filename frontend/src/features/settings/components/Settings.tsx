@@ -1,3 +1,16 @@
+import Alert from '@cloudscape-design/components/alert'
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Container from '@cloudscape-design/components/container'
+import ContentLayout from '@cloudscape-design/components/content-layout'
+import Form from '@cloudscape-design/components/form'
+import FormField from '@cloudscape-design/components/form-field'
+import Header from '@cloudscape-design/components/header'
+import Input from '@cloudscape-design/components/input'
+import KeyValuePairs from '@cloudscape-design/components/key-value-pairs'
+import RadioGroup from '@cloudscape-design/components/radio-group'
+import SpaceBetween from '@cloudscape-design/components/space-between'
+import StatusIndicator from '@cloudscape-design/components/status-indicator'
 import { useQuery } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -6,9 +19,7 @@ import { api, isUuid } from '@/shared/api/client'
 import type { CredentialKind } from '@/shared/api/types'
 import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher/LanguageSwitcher'
 import { ConfirmDialog } from '@/shared/components/Modal/Modal'
-import { Button } from '@/shared/ui/Button/Button'
-import { ErrorState } from '@/shared/ui/Feedback/Feedback'
-import { Field, Input, RadioGroup } from '@/shared/ui/Field/Field'
+import { ErrorState } from '@/shared/components/States/States'
 import { errorMessage } from '@/shared/i18n/errors'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { type ThemePreference, useTheme } from '@/shared/lib/theme'
@@ -39,50 +50,46 @@ export function CredentialForm({ replacing, onSaved }: { replacing: boolean; onS
   }
 
   return (
-    <form className="stack" onSubmit={submit} aria-label={t('form.label')}>
-      <RadioGroup
-        legend={t('form.kindLegend')}
-        name="kind"
-        value={kind}
-        onChange={setKind}
-        options={[
-          { value: 'account', label: t('form.account') },
-          { value: 'workspace', label: t('form.workspace') },
-        ]}
-      />
-      <span className="subtle">
-        {t('form.noProjectTokens')}
-      </span>
-      {kind === 'workspace' && (
-        <Field label={t('form.workspaceId')} error={workspaceInvalid ? t('form.invalidUuid') : undefined}>
-          {(p) => (
-            <Input
-              {...p}
-              className="mono"
-              value={workspace}
-              onChange={(e) => setWorkspace(e.target.value)}
-              placeholder="00000000-0000-0000-0000-000000000000"
-              required
+    <form onSubmit={submit} aria-label={t('form.label')}>
+      <Form
+        actions={
+          <Button
+            variant="primary"
+            formAction="submit"
+            loading={save.isPending}
+            disabled={!token.trim() || workspaceInvalid || (kind === 'workspace' && !workspace.trim())}
+          >
+            {save.isPending ? t('form.validating') : replacing ? t('form.replaceToken') : t('form.validateSave')}
+          </Button>
+        }
+      >
+        <SpaceBetween size="m">
+          <FormField label={t('form.kindLegend')} description={t('form.noProjectTokens')}>
+            <RadioGroup
+              value={kind}
+              onChange={(e) => setKind(e.detail.value as CredentialKind)}
+              items={[
+                { value: 'account', label: t('form.account') },
+                { value: 'workspace', label: t('form.workspace') },
+              ]}
             />
+          </FormField>
+          {kind === 'workspace' && (
+            <FormField label={t('form.workspaceId')} errorText={workspaceInvalid ? t('form.invalidUuid') : undefined}>
+              <Input
+                value={workspace}
+                invalid={workspaceInvalid}
+                onChange={(e) => setWorkspace(e.detail.value)}
+                placeholder="00000000-0000-0000-0000-000000000000"
+              />
+            </FormField>
           )}
-        </Field>
-      )}
-      <Field label={t('form.token')} hint={t('form.tokenHint')}>
-        {(p) => (
-          <Input {...p} className="mono" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} required />
-        )}
-      </Field>
-      {save.isSuccess && <div className="alert alert-success">{t('form.saved')}</div>}
-      <div className="row">
-        <Button
-          variant="primary"
-          type="submit"
-          loading={save.isPending}
-          disabled={!token.trim() || workspaceInvalid || (kind === 'workspace' && !workspace.trim())}
-        >
-          {save.isPending ? t('form.validating') : replacing ? t('form.replaceToken') : t('form.validateSave')}
-        </Button>
-      </div>
+          <FormField label={t('form.token')} description={t('form.tokenHint')}>
+            <Input type="password" autoComplete={false} value={token} onChange={(e) => setToken(e.detail.value)} />
+          </FormField>
+          {save.isSuccess && <Alert type="success">{t('form.saved')}</Alert>}
+        </SpaceBetween>
+      </Form>
     </form>
   )
 }
@@ -94,20 +101,16 @@ function Appearance() {
   const { preference, setPreference } = useTheme()
   const options = THEMES.map((value) => ({ value, label: t(`theme.${value}`) }))
   return (
-    <div className="card" style={{ marginTop: 'var(--space-4)' }}>
-      <div className="card-head">
-        <h3>{t('theme.appearance')}</h3>
-      </div>
-      <div className="card-body">
-        <RadioGroup legend={t('theme.legend')} name="theme" value={preference} options={options} onChange={setPreference} />
-      </div>
-      <div className="card-head">
-        <h3>{t('language.title')}</h3>
-      </div>
-      <div className="card-body">
-        <span className="subtle">{t('language.legend')}</span> <LanguageSwitcher />
-      </div>
-    </div>
+    <Container header={<Header variant="h2">{t('theme.appearance')}</Header>}>
+      <SpaceBetween size="l">
+        <FormField label={t('theme.legend')}>
+          <RadioGroup value={preference} items={options} onChange={(e) => setPreference(e.detail.value as ThemePreference)} />
+        </FormField>
+        <FormField label={t('language.title')} description={t('language.legend')}>
+          <LanguageSwitcher />
+        </FormField>
+      </SpaceBetween>
+    </Container>
   )
 }
 
@@ -126,74 +129,44 @@ export function Settings() {
   const current = credential.data?.credential ?? null
 
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{t('title')}</h1>
-          <p className="muted">{t('subtitle')}</p>
-        </div>
-      </div>
-      <ErrorState error={credential.error} onRetry={() => void credential.refetch()} />
-      <div className="card">
-        <div className="card-head">
-          <h3>{t('tokenCard')}</h3>
-        </div>
-        <div className="card-body stack">
-          {current ? (
-            <>
-              <dl className="form-grid" style={{ margin: 0 }}>
-                <div>
-                  <dt className="subtle">{t('info.type')}</dt>
-                  <dd style={{ margin: 0 }}>{current.kind === 'account' ? t('info.account') : t('info.workspace')}</dd>
-                </div>
-                <div>
-                  <dt className="subtle">{t('info.linkedTo')}</dt>
-                  <dd style={{ margin: 0 }}>{current.label}</dd>
-                </div>
-                <div>
-                  <dt className="subtle">{t('info.token')}</dt>
-                  <dd className="mono" style={{ margin: 0 }}>
-                    ••••••••{current.masked_suffix}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="subtle">{t('info.status')}</dt>
-                  <dd style={{ margin: 0 }} className={current.status === 'valid' ? '' : 'result result-failed'}>
-                    {t(`status.${current.status}`)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="subtle">{t('info.validatedAt')}</dt>
-                  <dd style={{ margin: 0 }}>{formatDateTime(current.validated_at)}</dd>
-                </div>
-              </dl>
-              {current.status !== 'valid' && (
-                <div className="alert alert-warn">
-                  {canManage ? t('reactivate') : t('inactive')}
-                </div>
-              )}
-              {!canManage ? null : replacing || current.status !== 'valid' ? (
-                <CredentialForm replacing onSaved={() => setReplacing(false)} />
-              ) : (
-                <div className="row">
-                  <Button onClick={() => setReplacing(true)}>{t('replace')}</Button>
-                  <Button variant="ghost" onClick={() => setConfirmRemove(true)}>
-                    {t('remove')}
-                  </Button>
-                </div>
-              )}
-            </>
-          ) : (
-            credential.isSuccess &&
-            (canManage ? (
-              <CredentialForm replacing={false} />
+    <ContentLayout header={<Header variant="h1" description={t('subtitle')}>{t('title')}</Header>}>
+      <SpaceBetween size="l">
+        <ErrorState error={credential.error} onRetry={() => void credential.refetch()} />
+        <Container header={<Header variant="h2">{t('tokenCard')}</Header>}>
+          <SpaceBetween size="m">
+            {current ? (
+              <>
+                <KeyValuePairs
+                  columns={3}
+                  items={[
+                    { label: t('info.type'), value: current.kind === 'account' ? t('info.account') : t('info.workspace') },
+                    { label: t('info.linkedTo'), value: current.label },
+                    { label: t('info.token'), value: <Box variant="code">••••••••{current.masked_suffix}</Box> },
+                    {
+                      label: t('info.status'),
+                      value: <StatusIndicator type={current.status === 'valid' ? 'success' : 'error'}>{t(`status.${current.status}`)}</StatusIndicator>,
+                    },
+                    { label: t('info.validatedAt'), value: formatDateTime(current.validated_at) },
+                  ]}
+                />
+                {current.status !== 'valid' && <Alert type="warning">{canManage ? t('reactivate') : t('inactive')}</Alert>}
+                {!canManage ? null : replacing || current.status !== 'valid' ? (
+                  <CredentialForm replacing onSaved={() => setReplacing(false)} />
+                ) : (
+                  <SpaceBetween direction="horizontal" size="xs">
+                    <Button onClick={() => setReplacing(true)}>{t('replace')}</Button>
+                    <Button onClick={() => setConfirmRemove(true)}>{t('remove')}</Button>
+                  </SpaceBetween>
+                )}
+              </>
             ) : (
-              <p className="muted">{t('none')}</p>
-            ))
-          )}
-        </div>
-      </div>
-      <Appearance />
+              credential.isSuccess &&
+              (canManage ? <CredentialForm replacing={false} /> : <Box color="text-body-secondary">{t('none')}</Box>)
+            )}
+          </SpaceBetween>
+        </Container>
+        <Appearance />
+      </SpaceBetween>
       {confirmRemove && (
         <ConfirmDialog
           title={t('removeTitle')}
@@ -206,6 +179,6 @@ export function Settings() {
           onClose={() => setConfirmRemove(false)}
         />
       )}
-    </>
+    </ContentLayout>
   )
 }

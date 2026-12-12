@@ -1,11 +1,27 @@
 // Detalhe de uma fonte de segredo: vínculos, agenda, rotação/reaplicação com plano e
 // confirmação, acompanhamento por vínculo e histórico.
 
+import Alert from '@cloudscape-design/components/alert'
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Container from '@cloudscape-design/components/container'
+import ContentLayout from '@cloudscape-design/components/content-layout'
+import Form from '@cloudscape-design/components/form'
+import FormField from '@cloudscape-design/components/form-field'
+import Header from '@cloudscape-design/components/header'
+import Input from '@cloudscape-design/components/input'
+import RadioGroup from '@cloudscape-design/components/radio-group'
+import Select, { type SelectProps } from '@cloudscape-design/components/select'
+import SpaceBetween from '@cloudscape-design/components/space-between'
+import Table from '@cloudscape-design/components/table'
+import Textarea from '@cloudscape-design/components/textarea'
+import Toggle from '@cloudscape-design/components/toggle'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 
+import { useBreadcrumbTail } from '@/app/layout/breadcrumbs'
 import { api } from '@/shared/api/client'
 import type {
   BindingMode,
@@ -18,17 +34,17 @@ import type {
   SourceTarget,
 } from '@/shared/api/types'
 import { ConfirmDialog, Modal } from '@/shared/components/Modal/Modal'
-import { StateChip } from '@/shared/components/StateChip/StateChip'
-import { Button } from '@/shared/ui/Button/Button'
-import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
-import { Checkbox, Field, Input, RadioGroup, Select, Textarea } from '@/shared/ui/Field/Field'
-import { Table } from '@/shared/ui/Table/Table'
+import { RouterLink } from '@/shared/components/RouterLink/RouterLink'
+import { ServiceStatus } from '@/shared/components/ServiceStatus/ServiceStatus'
+import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { errorMessage } from '@/shared/i18n/errors'
 import { formatDateTime, relativeTime } from '@/shared/lib/format'
 import { useSession } from '@/features/auth/lib/session'
 import { FIELDS, MODES, maskedPreview, templateProblem, usesReference, validLength, validVariableName } from '@/features/secrets/lib/secrets'
 import { GeneratorFields, StatusChip, TargetLabel } from './Secrets'
+
+const pick = (options: SelectProps.Option[], value: string) => options.find((o) => o.value === value) ?? null
 
 function BindingDialog({
   source,
@@ -89,99 +105,85 @@ function BindingDialog({
     save.mutate()
   }
 
+  const projectOptions: SelectProps.Option[] = [
+    ...(binding ? [{ value: '', label: t('binding.allProjects') }] : []),
+    ...(projects.data?.projects ?? []).map((pr) => ({ value: pr.id, label: pr.display_name ?? pr.name })),
+  ]
+  const choose: SelectProps.Option = { value: '', label: t('create.choose') }
+  const instanceOptions: SelectProps.Option[] = [
+    choose,
+    ...(instances.data ?? []).map((v) => ({
+      value: v.instance.id,
+      label: t('binding.instanceOption', { service: v.service.name, environment: v.environment.name }),
+    })),
+  ]
+  const fieldOptions: SelectProps.Option[] = FIELDS[kind].map((f) => ({ value: f, label: t(`field.${f}`) }))
+
   return (
-    <Modal title={binding ? t('binding.editTitle') : t('binding.addTitle')} onClose={onClose}>
-      <form className="stack" onSubmit={submit} aria-label={t('binding.label')}>
-        <Field label={t('binding.project')}>
-          {(p) => (
-            <Select
-              {...p}
-              value={project}
-              onChange={(e) => {
-                setProject(e.target.value)
-                setInstance('')
-              }}
-            >
-              {binding && <option value="">{t('binding.allProjects')}</option>}
-              {projects.data?.projects.map((pr) => (
-                <option key={pr.id} value={pr.id}>
-                  {pr.display_name ?? pr.name}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label={t('binding.instance')} hint={t('binding.instanceHint')}>
-          {(p) => (
-            <Select {...p} value={instance} onChange={(e) => setInstance(e.target.value)} required>
-              <option value="">{t('create.choose')}</option>
-              {instances.data?.map((v) => (
-                <option key={v.instance.id} value={v.instance.id}>
-                  {t('binding.instanceOption', { service: v.service.name, environment: v.environment.name })}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label={t('binding.variable')} hint={t('binding.variableHint')} error={nameInvalid ? t('binding.variableInvalid') : undefined}>
-          {(p) => (
-            <Input {...p} className="mono" value={variable} autoComplete="off" spellCheck={false} onChange={(e) => setVariable(e.target.value)} required />
-          )}
-        </Field>
-        <RadioGroup
-          legend={t('binding.mode')}
-          name="binding-mode"
-          value={mode}
-          options={MODES.map((m) => ({ value: m, label: t(`mode.${m}`) }))}
-          onChange={setMode}
-        />
-        <p className="subtle">{t(`modeHint.${mode}`)}</p>
-        {mode === 'template' ? (
-          <>
-            <Field label={t('binding.template')} hint={t('binding.templateHint')} error={problemText}>
-              {(p) => (
-                <Textarea {...p} className="mono" rows={3} spellCheck={false} value={template} onChange={(e) => setTemplate(e.target.value)} required />
-              )}
-            </Field>
-            <div className="row secret-placeholders" aria-label={t('binding.placeholders')}>
-              {FIELDS[kind].map((f) => (
-                <Button key={f} size="sm" onClick={() => setTemplate((v) => `${v}{{${f}}}`)}>
-                  {`{{${f}}}`}
-                </Button>
-              ))}
-            </div>
-            {template && (
-              <div className="secret-preview">
-                <span className="subtle">{t('binding.preview')}</span>
-                <code className="mono" data-testid="template-preview">
-                  {maskedPreview(template)}
-                </code>
-              </div>
+    <Modal title={binding ? t('binding.editTitle') : t('binding.addTitle')} onClose={onClose} size="large">
+      <form onSubmit={submit} aria-label={t('binding.label')}>
+        <Form
+          actions={
+            <Button variant="primary" formAction="submit" loading={save.isPending} disabled={!ready}>
+              {t('binding.submit')}
+            </Button>
+          }
+        >
+          <SpaceBetween size="m">
+            <FormField label={t('binding.project')}>
+              <Select
+                selectedOption={pick(projectOptions, project)}
+                options={projectOptions}
+                onChange={(e) => {
+                  setProject(e.detail.selectedOption.value ?? '')
+                  setInstance('')
+                }}
+              />
+            </FormField>
+            <FormField label={t('binding.instance')} description={t('binding.instanceHint')}>
+              <Select selectedOption={pick(instanceOptions, instance) ?? choose} options={instanceOptions} onChange={(e) => setInstance(e.detail.selectedOption.value ?? '')} />
+            </FormField>
+            <FormField label={t('binding.variable')} description={t('binding.variableHint')} errorText={nameInvalid ? t('binding.variableInvalid') : undefined}>
+              <Input value={variable} autoComplete={false} spellcheck={false} invalid={nameInvalid} onChange={(e) => setVariable(e.detail.value)} />
+            </FormField>
+            <FormField label={t('binding.mode')} description={t(`modeHint.${mode}`)}>
+              <RadioGroup value={mode} onChange={(e) => setMode(e.detail.value as BindingMode)} items={MODES.map((m) => ({ value: m, label: t(`mode.${m}`) }))} />
+            </FormField>
+            {mode === 'template' ? (
+              <>
+                <FormField label={t('binding.template')} description={t('binding.templateHint')} errorText={problemText}>
+                  <Textarea rows={3} spellcheck={false} value={template} invalid={Boolean(problemText)} onChange={(e) => setTemplate(e.detail.value)} />
+                </FormField>
+                <div role="group" aria-label={t('binding.placeholders')}>
+                  <SpaceBetween direction="horizontal" size="xs">
+                    {FIELDS[kind].map((f) => (
+                      <Button key={f} formAction="none" onClick={() => setTemplate((v) => `${v}{{${f}}}`)}>
+                        {`{{${f}}}`}
+                      </Button>
+                    ))}
+                  </SpaceBetween>
+                </div>
+                {template && (
+                  <div>
+                    <Box color="text-body-secondary">{t('binding.preview')}</Box>
+                    <Box variant="code">
+                      <span data-testid="template-preview">{maskedPreview(template)}</span>
+                    </Box>
+                  </div>
+                )}
+                {usesReference(template) && (
+                  <Alert type="warning">
+                    <span role="status">{t('binding.referenceWarning')}</span>
+                  </Alert>
+                )}
+              </>
+            ) : (
+              <FormField label={t('binding.field')}>
+                <Select selectedOption={pick(fieldOptions, field)} options={fieldOptions} onChange={(e) => setField(e.detail.selectedOption.value as SecretField)} />
+              </FormField>
             )}
-            {usesReference(template) && (
-              <div className="alert alert-warn" role="status">
-                <span>{t('binding.referenceWarning')}</span>
-              </div>
-            )}
-          </>
-        ) : (
-          <Field label={t('binding.field')}>
-            {(p) => (
-              <Select {...p} value={field} onChange={(e) => setField(e.target.value as SecretField)}>
-                {FIELDS[kind].map((f) => (
-                  <option key={f} value={f}>
-                    {t(`field.${f}`)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        )}
-        <div className="row">
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={!ready}>
-            {t('binding.submit')}
-          </Button>
-        </div>
+          </SpaceBetween>
+        </Form>
       </form>
     </Modal>
   )
@@ -204,19 +206,26 @@ function ScheduleForm({ source }: { source: SourceDetail }) {
   }
 
   return (
-    <form className="stack" onSubmit={submit} aria-label={t('schedule.label')}>
-      <Checkbox label={t('schedule.enabled')} checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-      <Field label={t('schedule.interval')} hint={t('schedule.intervalHint')} error={valid ? undefined : t('schedule.intervalInvalid')}>
-        {(p) => <Input {...p} type="number" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} />}
-      </Field>
-      {source.schedule?.enabled && source.schedule.next_rotation_at && (
-        <p className="muted">{t('schedule.next', { when: formatDateTime(source.schedule.next_rotation_at) })}</p>
-      )}
-      <div className="row">
-        <Button type="submit" loading={save.isPending} disabled={!valid}>
-          {t('schedule.submit')}
-        </Button>
-      </div>
+    <form onSubmit={submit} aria-label={t('schedule.label')}>
+      <Form
+        actions={
+          <Button variant="primary" formAction="submit" loading={save.isPending} disabled={!valid}>
+            {t('schedule.submit')}
+          </Button>
+        }
+      >
+        <SpaceBetween size="m">
+          <Toggle checked={enabled} onChange={(e) => setEnabled(e.detail.checked)}>
+            {t('schedule.enabled')}
+          </Toggle>
+          <FormField label={t('schedule.interval')} description={t('schedule.intervalHint')} errorText={valid ? undefined : t('schedule.intervalInvalid')}>
+            <Input type="number" inputMode="numeric" value={days} invalid={!valid} onChange={(e) => setDays(e.detail.value)} />
+          </FormField>
+          {source.schedule?.enabled && source.schedule.next_rotation_at && (
+            <Box color="text-body-secondary">{t('schedule.next', { when: formatDateTime(source.schedule.next_rotation_at) })}</Box>
+          )}
+        </SpaceBetween>
+      </Form>
     </form>
   )
 }
@@ -237,14 +246,19 @@ function GeneratorForm({ source, length, charset }: { source: string; length: nu
   }
 
   return (
-    <form className="stack" onSubmit={submit} aria-label={t('generator.title')}>
-      <p className="muted">{t('generator.body')}</p>
-      <GeneratorFields length={len} charset={chars} onLength={setLen} onCharset={setChars} />
-      <div className="row">
-        <Button type="submit" loading={save.isPending} disabled={!validLength(len)}>
-          {t('generator.submit')}
-        </Button>
-      </div>
+    <form onSubmit={submit} aria-label={t('generator.title')}>
+      <Form
+        actions={
+          <Button variant="primary" formAction="submit" loading={save.isPending} disabled={!validLength(len)}>
+            {t('generator.submit')}
+          </Button>
+        }
+      >
+        <SpaceBetween size="m">
+          <Box color="text-body-secondary">{t('generator.body')}</Box>
+          <GeneratorFields length={len} charset={chars} onLength={setLen} onCharset={setChars} />
+        </SpaceBetween>
+      </Form>
     </form>
   )
 }
@@ -264,6 +278,21 @@ function PlanDialog({
 }) {
   const { t } = useTranslation('secrets')
   const rotate = plan.kind === 'rotate'
+  type Row = { id: string; testid: string; service: string; context: string; variable: string; redeploy: string; warning?: string | null }
+  const rows: Row[] = [
+    ...(plan.source
+      ? [{ id: 'source', testid: 'plan-source', service: plan.source.service_name, context: t('plan.origin'), variable: plan.source.variable_name, redeploy: t(`redeploy.${plan.source.redeploy}`) }]
+      : []),
+    ...plan.bindings.map((b) => ({
+      id: b.binding_id,
+      testid: 'plan-binding',
+      service: b.service_name,
+      context: b.environment_name,
+      variable: b.variable_name,
+      redeploy: t(`redeploy.${b.redeploy}`),
+      warning: b.warning,
+    })),
+  ]
   return (
     <ConfirmDialog
       title={rotate ? t('plan.rotateTitle') : t('plan.reapplyTitle')}
@@ -274,49 +303,49 @@ function PlanDialog({
       onConfirm={onConfirm}
       onClose={onClose}
       message={
-        <div className="stack">
+        <SpaceBetween size="m">
           <p>{rotate ? t('plan.rotateBody') : t('plan.reapplyBody')}</p>
           {plan.warnings.map((w) => (
-            <div key={w} className="alert alert-warn" role="status">
-              <span>{w}</span>
-            </div>
+            <Alert key={w} type="warning">
+              <span role="status">{w}</span>
+            </Alert>
           ))}
-          {(plan.bindings.length > 0 || plan.source) && (
-            <Table label={t('plan.label')}>
-              <thead>
-                <tr>
-                  <th>{t('bindings.consumer')}</th>
-                  <th>{t('bindings.variable')}</th>
-                  <th>{t('plan.after')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {plan.source && (
-                  <tr data-testid="plan-source">
-                    <td>
-                      {plan.source.service_name} <span className="subtle">· {t('plan.origin')}</span>
-                    </td>
-                    <td className="mono">{plan.source.variable_name}</td>
-                    <td>{t(`redeploy.${plan.source.redeploy}`)}</td>
-                  </tr>
-                )}
-                {plan.bindings.map((b) => (
-                  <tr key={b.binding_id} data-testid="plan-binding">
-                    <td>
-                      {b.service_name} <span className="subtle">· {b.environment_name}</span>
-                    </td>
-                    <td className="mono">{b.variable_name}</td>
-                    <td>
-                      {t(`redeploy.${b.redeploy}`)}
-                      {b.warning && <div className="subtle">{b.warning}</div>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+          {rows.length > 0 && (
+            <Table
+              variant="embedded"
+              ariaLabels={{ tableLabel: t('plan.label') }}
+              items={rows}
+              trackBy="id"
+              columnDefinitions={[
+                {
+                  id: 'consumer',
+                  header: t('bindings.consumer'),
+                  cell: (r) => (
+                    <span data-testid={r.testid}>
+                      {r.service} <Box variant="span" color="text-body-secondary">· {r.context}</Box>
+                    </span>
+                  ),
+                },
+                { id: 'variable', header: t('bindings.variable'), cell: (r) => <Box variant="code">{r.variable}</Box> },
+                {
+                  id: 'after',
+                  header: t('plan.after'),
+                  cell: (r) => (
+                    <SpaceBetween size="xxs">
+                      {r.redeploy}
+                      {r.warning && (
+                        <Box variant="small" color="text-body-secondary">
+                          {r.warning}
+                        </Box>
+                      )}
+                    </SpaceBetween>
+                  ),
+                },
+              ]}
+            />
           )}
-          <p className="subtle">{t('plan.expires', { when: formatDateTime(plan.expires_at) })}</p>
-        </div>
+          <Box color="text-body-secondary">{t('plan.expires', { when: formatDateTime(plan.expires_at) })}</Box>
+        </SpaceBetween>
       }
     />
   )
@@ -340,62 +369,68 @@ function RotationProgress({ id, onReapply }: { id: string; onReapply: () => void
   const data = rotation.data
   if (!data) {
     return (
-      <section className="card">
-        <div className="card-body">
-          <Skeleton lines={2} label={t('progress.running')} />
-        </div>
-      </section>
+      <Container>
+        <Skeleton label={t('progress.running')} />
+      </Container>
     )
   }
   const failed = data.rotation.status === 'partially_failed' || data.rotation.status === 'failed' || data.rotation.status === 'interrupted'
   return (
-    <section className="card" aria-label={t('progress.label')} data-testid="rotation-progress">
-      <div className="card-head">
-        <h3>{data.done ? t('progress.done') : t('progress.running')}</h3>
-        <StatusChip status={data.rotation.status} />
-        <span className="spacer" />
-        {data.done && failed && (
-          <Button size="sm" onClick={onReapply}>
-            {t('actions.reapply')}
-          </Button>
-        )}
-      </div>
-      {data.rotation.error_message && (
-        <div className="card-body">
-          <div className="alert alert-danger" role="alert">
-            <span>{data.rotation.error_message}</span>
-          </div>
-        </div>
-      )}
-      {data.items.length > 0 && (
-        <Table label={t('progress.items')}>
-          <thead>
-            <tr>
-              <th>{t('bindings.consumer')}</th>
-              <th>{t('bindings.variable')}</th>
-              <th>{t('progress.write')}</th>
-              <th>{t('progress.redeploy')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((i) => (
-              <tr key={i.id} data-testid="rotation-item">
-                <td>
-                  {i.service_name} <span className="subtle">· {i.binding_id ? i.environment_name : t('plan.origin')}</span>
-                </td>
-                <td className="mono">{i.variable_name}</td>
-                <td>
-                  <StatusChip status={i.write_result} />
-                </td>
-                <td>
-                  <StatusChip status={i.redeploy_result} />
-                  {i.error_message && <div className="subtle">{i.error_message}</div>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
+    <section aria-label={t('progress.label')} data-testid="rotation-progress">
+      <Container
+        header={
+          <Header
+            variant="h2"
+            info={<StatusChip status={data.rotation.status} />}
+            actions={data.done && failed ? <Button onClick={onReapply}>{t('actions.reapply')}</Button> : undefined}
+          >
+            {data.done ? t('progress.done') : t('progress.running')}
+          </Header>
+        }
+      >
+        <SpaceBetween size="m">
+          {data.rotation.error_message && (
+            <Alert type="error">
+              <span role="alert">{data.rotation.error_message}</span>
+            </Alert>
+          )}
+          {data.items.length > 0 && (
+            <Table
+              variant="embedded"
+              ariaLabels={{ tableLabel: t('progress.items') }}
+              items={data.items}
+              trackBy="id"
+              columnDefinitions={[
+                {
+                  id: 'consumer',
+                  header: t('bindings.consumer'),
+                  cell: (i) => (
+                    <span data-testid="rotation-item">
+                      {i.service_name} <Box variant="span" color="text-body-secondary">· {i.binding_id ? i.environment_name : t('plan.origin')}</Box>
+                    </span>
+                  ),
+                },
+                { id: 'variable', header: t('bindings.variable'), cell: (i) => <Box variant="code">{i.variable_name}</Box> },
+                { id: 'write', header: t('progress.write'), cell: (i) => <StatusChip status={i.write_result} /> },
+                {
+                  id: 'redeploy',
+                  header: t('progress.redeploy'),
+                  cell: (i) => (
+                    <SpaceBetween size="xxs">
+                      <StatusChip status={i.redeploy_result} />
+                      {i.error_message && (
+                        <Box variant="small" color="text-body-secondary">
+                          {i.error_message}
+                        </Box>
+                      )}
+                    </SpaceBetween>
+                  ),
+                },
+              ]}
+            />
+          )}
+        </SpaceBetween>
+      </Container>
     </section>
   )
 }
@@ -403,43 +438,46 @@ function RotationProgress({ id, onReapply }: { id: string; onReapply: () => void
 function History({ source }: { source: string }) {
   const { t } = useTranslation('secrets')
   const history = useQuery({ queryKey: ['secret-rotations', source], queryFn: () => api.secretRotations(source) })
-  if (!history.data || history.data.items.length === 0) {
-    return (
-      <div className="card-body">
-        {history.error ? (
-          <ErrorState error={history.error} onRetry={() => void history.refetch()} />
-        ) : history.data ? (
-          <p className="muted">{t('history.empty')}</p>
-        ) : (
-          <Skeleton lines={2} />
-        )}
-      </div>
-    )
-  }
   return (
-    <Table label={t('history.label')}>
-      <thead>
-        <tr>
-          <th>{t('history.when')}</th>
-          <th>{t('history.kind')}</th>
-          <th>{t('history.origin')}</th>
-          <th>{t('history.status')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {history.data.items.map((r) => (
-          <tr key={r.id} data-testid="rotation-history-row">
-            <td title={formatDateTime(r.created_at)}>{relativeTime(r.created_at)}</td>
-            <td>{t(`rotationKind.${r.kind}`)}</td>
-            <td>{r.trigger === 'schedule' ? t('history.scheduler') : r.requested_by}</td>
-            <td>
-              <StatusChip status={r.status} />
-              {r.error_message && <div className="subtle">{r.error_message}</div>}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+    <SpaceBetween size="xs">
+      <ErrorState error={history.error} onRetry={() => void history.refetch()} />
+      <Table
+        variant="embedded"
+        loading={history.isPending}
+        loadingText={t('history.title')}
+        ariaLabels={{ tableLabel: t('history.label') }}
+        items={history.data?.items ?? []}
+        trackBy="id"
+        empty={<Box color="text-body-secondary">{t('history.empty')}</Box>}
+        columnDefinitions={[
+          {
+            id: 'when',
+            header: t('history.when'),
+            cell: (r) => (
+              <span data-testid="rotation-history-row" title={formatDateTime(r.created_at)}>
+                {relativeTime(r.created_at)}
+              </span>
+            ),
+          },
+          { id: 'kind', header: t('history.kind'), cell: (r) => t(`rotationKind.${r.kind}`) },
+          { id: 'origin', header: t('history.origin'), cell: (r) => (r.trigger === 'schedule' ? t('history.scheduler') : r.requested_by) },
+          {
+            id: 'status',
+            header: t('history.status'),
+            cell: (r) => (
+              <SpaceBetween size="xxs">
+                <StatusChip status={r.status} />
+                {r.error_message && (
+                  <Box variant="small" color="text-body-secondary">
+                    {r.error_message}
+                  </Box>
+                )}
+              </SpaceBetween>
+            ),
+          },
+        ]}
+      />
+    </SpaceBetween>
   )
 }
 
@@ -453,6 +491,7 @@ export function SecretSource() {
   const [removing, setRemoving] = useState<BindingView | 'source' | null>(null)
   const [plan, setPlan] = useState<SecretPlan | null>(null)
   const [rotation, setRotation] = useState<string | null>(null)
+  useBreadcrumbTail(source.data?.display_name)
 
   const planMutation = useFeedbackMutation({
     mutationFn: (kind: RotationKind) => api.planSecretRotation(id, kind),
@@ -475,118 +514,104 @@ export function SecretSource() {
     },
   })
 
-  if (!allowed) return <p className="muted">{t('denied')}</p>
+  if (!allowed) return <Box color="text-body-secondary">{t('denied')}</Box>
   if (source.error) return <ErrorState error={source.error} onRetry={() => void source.refetch()} />
   const s = source.data
-  if (!s) return <Skeleton lines={5} />
+  if (!s) return <Skeleton />
 
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{s.display_name}</h1>
-          <p className="muted">
-            <TargetLabel target={s.target} /> · <Link to={`/secrets/projects/${s.project_id}`}>{s.project_name}</Link> · {s.environment_name}
-          </p>
-        </div>
-        <div className="row">
-          <Button variant="primary" onClick={() => planMutation.mutate('rotate')} loading={planMutation.isPending && planMutation.variables === 'rotate'}>
-            {t('actions.rotate')}
-          </Button>
-          <Button onClick={() => planMutation.mutate('reapply')} loading={planMutation.isPending && planMutation.variables === 'reapply'}>
-            {t('actions.reapply')}
-          </Button>
-          <Button variant="danger" onClick={() => setRemoving('source')}>
-            {t('actions.remove')}
-          </Button>
-        </div>
-      </div>
-
-      <div className="stack">
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          description={
+            <>
+              <TargetLabel target={s.target} /> · <RouterLink to={`/secrets/projects/${s.project_id}`}>{s.project_name}</RouterLink> · {s.environment_name}
+            </>
+          }
+          actions={
+            <SpaceBetween direction="horizontal" size="xs">
+              <Button onClick={() => setRemoving('source')}>{t('actions.remove')}</Button>
+              <Button onClick={() => planMutation.mutate('reapply')} loading={planMutation.isPending && planMutation.variables === 'reapply'}>
+                {t('actions.reapply')}
+              </Button>
+              <Button variant="primary" onClick={() => planMutation.mutate('rotate')} loading={planMutation.isPending && planMutation.variables === 'rotate'}>
+                {t('actions.rotate')}
+              </Button>
+            </SpaceBetween>
+          }
+        >
+          {s.display_name}
+        </Header>
+      }
+    >
+      <SpaceBetween size="l">
         {rotation && <RotationProgress key={rotation} id={rotation} onReapply={() => planMutation.mutate('reapply')} />}
 
-        <section className="card" aria-label={t('bindings.title')}>
-          <div className="card-head">
-            <h3>{t('bindings.title')}</h3>
-            <span className="spacer" />
-            <Button size="sm" onClick={() => setEditing('new')}>
-              {t('bindings.add')}
-            </Button>
-          </div>
-          {s.bindings.length === 0 ? (
-            <div className="card-body">
-              <EmptyState title={t('bindings.emptyTitle')}>{t('bindings.emptyBody')}</EmptyState>
-            </div>
-          ) : (
-            <Table label={t('bindings.title')}>
-              <thead>
-                <tr>
-                  <th>{t('bindings.consumer')}</th>
-                  <th>{t('bindings.variable')}</th>
-                  <th>{t('bindings.mode')}</th>
-                  <th>{t('bindings.value')}</th>
-                  <th>{t('bindings.state')}</th>
-                  <th>
-                    <span className="visually-hidden">{t('bindings.actions')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.bindings.map((b) => (
-                  <tr key={b.id} data-testid="binding-row">
-                    <td>
-                      {b.service_name} <span className="subtle">· {b.project_name} · {b.environment_name}</span>
-                    </td>
-                    <td className="mono">{b.variable_name}</td>
-                    <td>{t(`mode.${b.mode}`)}</td>
-                    <td className="mono secret-template">{b.template ? maskedPreview(b.template) : b.field && t(`field.${b.field}`)}</td>
-                    <td>
-                      <StateChip state={b.observed_state} />
-                    </td>
-                    <td>
-                      <span className="row">
-                        <Button size="sm" variant="ghost" onClick={() => setEditing(b)}>
-                          {t('bindings.edit')}
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setRemoving(b)}>
-                          {t('bindings.remove')}
-                        </Button>
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
+        <section aria-label={t('bindings.title')}>
+          <Table
+            variant="container"
+            ariaLabels={{ tableLabel: t('bindings.title') }}
+            header={
+              <Header variant="h2" counter={`(${s.bindings.length})`} actions={<Button onClick={() => setEditing('new')}>{t('bindings.add')}</Button>}>
+                {t('bindings.title')}
+              </Header>
+            }
+            items={s.bindings}
+            trackBy="id"
+            empty={<EmptyState title={t('bindings.emptyTitle')}>{t('bindings.emptyBody')}</EmptyState>}
+            columnDefinitions={[
+              {
+                id: 'consumer',
+                header: t('bindings.consumer'),
+                cell: (b) => (
+                  <span data-testid="binding-row">
+                    {b.service_name} <Box variant="span" color="text-body-secondary">· {b.project_name} · {b.environment_name}</Box>
+                  </span>
+                ),
+              },
+              { id: 'variable', header: t('bindings.variable'), cell: (b) => <Box variant="code">{b.variable_name}</Box> },
+              { id: 'mode', header: t('bindings.mode'), cell: (b) => t(`mode.${b.mode}`) },
+              { id: 'value', header: t('bindings.value'), cell: (b) => <Box variant="code">{b.template ? maskedPreview(b.template) : b.field && t(`field.${b.field}`)}</Box> },
+              { id: 'state', header: t('bindings.state'), cell: (b) => <ServiceStatus state={b.observed_state} /> },
+              {
+                id: 'actions',
+                header: <span>{t('bindings.actions')}</span>,
+                cell: (b) => (
+                  <SpaceBetween direction="horizontal" size="xs">
+                    <Button variant="inline-link" onClick={() => setEditing(b)}>
+                      {t('bindings.edit')}
+                    </Button>
+                    <Button variant="inline-link" onClick={() => setRemoving(b)}>
+                      {t('bindings.remove')}
+                    </Button>
+                  </SpaceBetween>
+                ),
+              },
+            ]}
+          />
         </section>
 
         {s.target.kind === 'custom' && (
-          <section className="card" aria-label={t('generator.title')}>
-            <div className="card-head">
-              <h3>{t('generator.title')}</h3>
-            </div>
-            <div className="card-body">
+          <section aria-label={t('generator.title')}>
+            <Container header={<Header variant="h2">{t('generator.title')}</Header>}>
               <GeneratorForm key={s.updated_at} source={s.id} length={s.target.generator.length} charset={s.target.generator.charset} />
-            </div>
+            </Container>
           </section>
         )}
 
-        <section className="card" aria-label={t('schedule.title')}>
-          <div className="card-head">
-            <h3>{t('schedule.title')}</h3>
-          </div>
-          <div className="card-body">
+        <section aria-label={t('schedule.title')}>
+          <Container header={<Header variant="h2">{t('schedule.title')}</Header>}>
             <ScheduleForm key={s.updated_at} source={s} />
-          </div>
+          </Container>
         </section>
 
-        <section className="card" aria-label={t('history.title')}>
-          <div className="card-head">
-            <h3>{t('history.title')}</h3>
-          </div>
-          <History source={s.id} />
+        <section aria-label={t('history.title')}>
+          <Container header={<Header variant="h2">{t('history.title')}</Header>}>
+            <History source={s.id} />
+          </Container>
         </section>
-      </div>
+      </SpaceBetween>
 
       {editing && <BindingDialog source={s} binding={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       {plan && (
@@ -609,6 +634,6 @@ export function SecretSource() {
           onClose={() => setRemoving(null)}
         />
       )}
-    </>
+    </ContentLayout>
   )
 }

@@ -1,9 +1,9 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import type { ManagedUser } from '@/shared/api/types'
-import { type Call, mockFetch, renderWithProviders, sessionAs } from '@/test/utils'
+import { type Call, chooseOption, mockFetch, renderWithProviders, sessionAs } from '@/test/utils'
 import { Users } from './Users'
 
 const MARIA: ManagedUser = {
@@ -31,20 +31,29 @@ describe('usuários', () => {
     })
     renderWithProviders(<Users />)
     const row = (await screen.findAllByTestId('user-row'))[0]
-    expect(within(row).getByText('maria')).toBeInTheDocument()
-    expect(within(row).getByText('Ativo')).toBeInTheDocument()
+    expect(row).toHaveTextContent('maria')
+    expect(screen.getByText('Ativo')).toBeInTheDocument()
 
-    await userEvent.selectOptions(screen.getByLabelText('Papel de maria'), 'viewer')
-    await userEvent.click(within(row).getByRole('button', { name: 'Desativar' }))
-    expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ role: 'viewer' }, { is_active: false }])
+    // Ações do cabeçalho valem para a linha selecionada.
+    const runAction = async (name: string) => {
+      await userEvent.click(screen.getByRole('radio', { name: 'Selecionar maria' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Ações' }))
+      await userEvent.click(await screen.findByText(name))
+    }
+
+    await chooseOption(/Papel de maria/, 'Somente leitura')
+    await runAction('Desativar')
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ role: 'viewer' }, { is_active: false }]))
 
     await userEvent.click(screen.getByRole('button', { name: 'Novo usuário' }))
-    await userEvent.type(screen.getByLabelText('Usuário'), 'joao')
-    await userEvent.type(screen.getByLabelText('Senha'), 'curta')
-    expect(screen.getByRole('button', { name: 'Criar usuário' })).toBeDisabled()
-    await userEvent.type(screen.getByLabelText('Senha'), '-longa')
-    await userEvent.selectOptions(screen.getByLabelText('Papel'), 'admin')
-    await userEvent.click(screen.getByRole('button', { name: 'Criar usuário' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText('Usuário'), 'joao')
+    await userEvent.type(within(dialog).getByLabelText('Senha'), 'curta')
+    expect(within(dialog).getByRole('button', { name: 'Criar usuário' })).toBeDisabled()
+    await userEvent.type(within(dialog).getByLabelText('Senha'), '-longa')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Papel/ }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Administrador' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Criar usuário' }))
     expect(await screen.findByText('joao')).toBeInTheDocument()
     expect(calls.find((c) => c.method === 'POST' && c.url === '/api/users')?.body).toEqual({
       username: 'joao',
@@ -52,12 +61,12 @@ describe('usuários', () => {
       role: 'admin',
     })
 
-    await userEvent.click(within(row).getByRole('button', { name: 'Redefinir senha' }))
-    await userEvent.type(screen.getByLabelText('Nova senha'), 'outra-senha-9')
+    await runAction('Redefinir senha')
+    await userEvent.type(await screen.findByLabelText('Nova senha'), 'outra-senha-9')
     await userEvent.click(within(screen.getByRole('form', { name: 'Nova senha de maria' })).getByRole('button', { name: 'Redefinir senha' }))
     expect(calls.some((c) => c.url === `/api/users/${MARIA.id}/password`)).toBe(true)
 
-    await userEvent.click(within(row).getByRole('button', { name: 'Remover' }))
+    await runAction('Remover')
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remover' }))
     expect(calls.some((c) => c.method === 'DELETE' && c.url === `/api/users/${MARIA.id}`)).toBe(true)
   })

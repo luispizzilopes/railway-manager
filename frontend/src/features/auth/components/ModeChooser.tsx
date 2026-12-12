@@ -1,32 +1,38 @@
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Container from '@cloudscape-design/components/container'
+import Header from '@cloudscape-design/components/header'
+import SpaceBetween from '@cloudscape-design/components/space-between'
 import { useTranslation } from 'react-i18next'
 
-import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher/LanguageSwitcher'
-import { Brand } from '@/shared/components/Brand/Brand'
+import { AuthPage } from '@/features/auth/components/AuthPage'
 import type { Mode } from '@/features/auth/lib/mode'
 
 /** Antes do login: interface gráfica ou só linha de comando. A escolha fica salva. */
 export function ModeChooser({ onChoose }: { onChoose: (mode: Mode) => void }) {
   const { t } = useTranslation('auth')
   return (
-    <div className="login">
-      <LanguageSwitcher className="login-lang" />
-      <div className="card mode-card">
-        <div className="login-head">
-          <Brand />
-          <h1>{t('mode.title')}</h1>
-          <p className="muted">{t('mode.subtitle')}</p>
-        </div>
-        <div className="mode-options">
-          <button type="button" className="mode-option" onClick={() => onChoose('ui')}>
-            <strong>{t('mode.ui')}</strong>
-            <span className="muted">{t('mode.uiHint')}</span>
-          </button>
-          <button type="button" className="mode-option" onClick={() => onChoose('cli')}>
-            <strong>{t('mode.cli')}</strong>
-            <span className="muted">{t('mode.cliHint')}</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <AuthPage>
+      <Container header={<Header variant="h1" description={t('mode.subtitle')}>{t('mode.title')}</Header>}>
+        <SpaceBetween size="l">
+          <SpaceBetween size="xxs">
+            <Button variant="primary" fullWidth onClick={() => onChoose('ui')}>
+              {t('mode.ui')}
+            </Button>
+            <Box color="text-body-secondary" variant="small">
+              {t('mode.uiHint')}
+            </Box>
+          </SpaceBetween>
+          <SpaceBetween size="xxs">
+            <Button fullWidth onClick={() => onChoose('cli')}>
+              {t('mode.cli')}
+            </Button>
+            <Box color="text-body-secondary" variant="small">
+              {t('mode.cliHint')}
+            </Box>
+          </SpaceBetween>
+        </SpaceBetween>
+      </Container>
+    </AuthPage>
   )
 }

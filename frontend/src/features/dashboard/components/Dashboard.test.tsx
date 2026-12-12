@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { card, dashboard } from '@/test/fixtures'
-import { mockFetch, renderWithProviders } from '@/test/utils'
+import { chooseOption, mockFetch, renderWithProviders, rowOf } from '@/test/utils'
 import { Dashboard } from './Dashboard'
 
 describe('dashboard', () => {
@@ -18,14 +18,15 @@ describe('dashboard', () => {
       'POST /api/dashboard/refresh': { report: { refreshed: 3, not_found: 0, failed: 0 } },
     })
     renderWithProviders(<Dashboard />)
-    const rows = await screen.findAllByTestId('instance-row')
-    expect(rows.map((r) => r.dataset.freshness)).toEqual(['fresh', 'stale', 'unavailable'])
+    const marks = await screen.findAllByTestId('instance-row')
+    const rows = marks.map(rowOf)
+    expect(marks.map((r) => r.dataset.freshness)).toEqual(['fresh', 'stale', 'unavailable'])
 
     expect(within(rows[0]).getByText(/^Lido/)).toBeInTheDocument()
     expect(within(rows[1]).getByText(/Desatualizado/)).toBeInTheDocument()
-    expect(within(rows[1]).getByText('Desligado')).toHaveAttribute('data-freshness', 'stale')
+    expect(within(rows[1]).getByText('Desligado').closest('[data-freshness]')).toHaveAttribute('data-freshness', 'stale')
     expect(within(rows[2]).getByText(/Indisponível · última leitura/)).toBeInTheDocument()
-    expect(within(rows[2]).getByText('Com falha')).toHaveAttribute('data-freshness', 'unavailable')
+    expect(within(rows[2]).getByText('Com falha').closest('[data-freshness]')).toHaveAttribute('data-freshness', 'unavailable')
   })
 
   it('mostra o domínio personalizado sob o nome do projeto, só quando existe', async () => {
@@ -33,7 +34,7 @@ describe('dashboard', () => {
     data.projects[0].custom_domains = ['app.exemplo.com']
     mockFetch({ 'GET /api/dashboard': data })
     const { unmount } = renderWithProviders(<Dashboard />)
-    expect(await screen.findByRole('link', { name: 'app.exemplo.com' })).toHaveAttribute('href', 'https://app.exemplo.com')
+    expect(await screen.findByRole('link', { name: /app\.exemplo\.com/ })).toHaveAttribute('href', 'https://app.exemplo.com')
     unmount()
 
     mockFetch({ 'GET /api/dashboard': dashboard([card({})]) })
@@ -99,7 +100,7 @@ describe('dashboard', () => {
     await screen.findAllByTestId('instance-row')
     expect(screen.getByText('3 serviços')).toBeInTheDocument()
 
-    await userEvent.selectOptions(screen.getByLabelText('Filtrar por estado'), 'failed')
+    await chooseOption(/Filtrar por estado/, 'Com falha')
     expect(screen.getAllByTestId('instance-row')).toHaveLength(1)
     expect(screen.getByText('1 serviço encontrado')).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/?estado=failed')
@@ -115,7 +116,7 @@ describe('dashboard', () => {
   it('lê os filtros da URL', async () => {
     mockFetch({ 'GET /api/dashboard': dashboard(MIXED) })
     renderWithProviders(<Dashboard />, { route: '/?q=wor' })
-    const rows = await screen.findAllByTestId('instance-row')
+    const rows = (await screen.findAllByTestId('instance-row')).map(rowOf)
     expect(rows).toHaveLength(1)
     expect(within(rows[0]).getByText('worker')).toBeInTheDocument()
   })

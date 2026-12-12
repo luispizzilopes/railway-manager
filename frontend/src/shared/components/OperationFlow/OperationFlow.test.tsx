@@ -33,10 +33,12 @@ describe('fluxo de operação', () => {
     renderWithProviders(
       <OperationFlow kind="stop" target={{ type: 'project', project_id: 'p-1' }} title="Desligar todos" onClose={() => {}} />,
     )
-    const entries = await screen.findAllByTestId('plan-entry')
-    expect(entries).toHaveLength(2)
-    expect(entries[0]).toHaveTextContent('Será desligada')
-    expect(entries[1]).toHaveTextContent('Ignorada: já está no estado desejado')
+    await screen.findByText('Será desligada')
+    // Cabeçalho + uma linha por serviço do plano.
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('Será desligada')
+    expect(rows[1]).toHaveTextContent('Ignorada: já está no estado desejado')
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/operations/plan'])
 
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar: desligar 1' }))
@@ -56,7 +58,7 @@ describe('fluxo de operação', () => {
         onClose={() => (closed = true)}
       />,
     )
-    await screen.findAllByTestId('plan-entry')
+    await screen.findByText('Será desligada')
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
     expect(closed).toBe(true)
     expect(calls.filter((c) => c.url === '/api/operations')).toHaveLength(0)

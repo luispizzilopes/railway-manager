@@ -158,6 +158,8 @@
     "nothingToDo": "Nothing to do: all services were skipped.",
     "starting": "Starting…",
     "refreshing": "refreshes every few seconds",
-    "operation": "Operation"
+    "operation": "Operation",
+    "result": "Result",
+    "duration": "Duration"
   }
 }

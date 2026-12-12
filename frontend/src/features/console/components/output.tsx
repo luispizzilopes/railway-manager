@@ -1,13 +1,30 @@
 // Blocos de saída do console como componentes (tabelas reais, cópia de IDs, estados em texto).
 
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Header from '@cloudscape-design/components/header'
+import StatusIndicator, { type StatusIndicatorProps } from '@cloudscape-design/components/status-indicator'
+import Table from '@cloudscape-design/components/table'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import type { OperationItem, Plan } from '@/shared/api/types'
-import { StateChip } from '@/shared/components/StateChip/StateChip'
+import type { ItemResult, OperationItem, Plan } from '@/shared/api/types'
+import { ServiceStatus } from '@/shared/components/ServiceStatus/ServiceStatus'
 import { currentLanguage } from '@/shared/i18n'
 import { KIND_LABEL, RESULT_LABEL, STATUS_LABEL, formatDuration } from '@/shared/lib/format'
 import type { Block, Cell } from '@/features/console/state/types'
+import { consoleBlock, consolePre, tone } from './consoleStyles'
+
+const RESULT_TYPE: Record<ItemResult, StatusIndicatorProps.Type> = {
+  pending: 'pending',
+  running: 'in-progress',
+  verifying: 'in-progress',
+  succeeded: 'success',
+  failed: 'error',
+  skipped: 'stopped',
+  timed_out: 'warning',
+  interrupted: 'warning',
+}
 
 function CopyId({ id }: { id: string }) {
   const { t } = useTranslation('console')
@@ -22,47 +39,34 @@ function CopyId({ id }: { id: string }) {
     }
   }
   return (
-    <button type="button" className="con-id" title={t('m.out.copyTitle', { id })} onClick={copy}>
-      {copied ? t('m.out.copied') : id.slice(0, 8)}
-    </button>
+    <span title={t('m.out.copyTitle', { id })}>
+      <Button variant="inline-link" onClick={copy}>
+        {copied ? t('m.out.copied') : id.slice(0, 8)}
+      </Button>
+    </span>
   )
 }
 
 function CellView({ cell }: { cell: Cell }) {
   if (cell === null || cell === undefined) return null
   if (typeof cell === 'string' || typeof cell === 'number') return <>{cell}</>
-  if ('state' in cell) return <StateChip state={cell.state} />
-  if ('result' in cell) return <span className={`result result-${cell.result}`}>{RESULT_LABEL[cell.result]}</span>
+  if ('state' in cell) return <ServiceStatus state={cell.state} />
+  if ('result' in cell) return <StatusIndicator type={RESULT_TYPE[cell.result]}>{RESULT_LABEL[cell.result]}</StatusIndicator>
   if ('id' in cell) return <CopyId id={cell.id} />
-  return <span className={`con-tone-${cell.tone}`}>{cell.text}</span>
+  return <span style={tone(cell.tone)}>{cell.text}</span>
 }
 
-function Table({ title, columns, rows }: { title?: string; columns: string[]; rows: Cell[][] }) {
+function ConsoleTable({ title, columns, rows }: { title?: string; columns: string[]; rows: Cell[][] }) {
   return (
-    <div className="con-block">
-      {title && <div className="con-title">{title}</div>}
-      <div className="con-table-wrap">
-        <table className="con-table">
-          <thead>
-            <tr>
-              {columns.map((c) => (
-                <th key={c}>{c}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, i) => (
-              <tr key={i}>
-                {row.map((cell, j) => (
-                  <td key={j}>
-                    <CellView cell={cell} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <div style={consoleBlock}>
+      <Table
+        variant="embedded"
+        ariaLabels={{ tableLabel: title ?? columns.join(', ') }}
+        header={title ? <Header variant="h3">{title}</Header> : undefined}
+        items={rows.map((cells, id) => ({ id, cells }))}
+        trackBy="id"
+        columnDefinitions={columns.map((c, j) => ({ id: `${j}-${c}`, header: c, cell: (row: { cells: Cell[] }) => <CellView cell={row.cells[j]} /> }))}
+      />
     </div>
   )
 }
@@ -80,8 +84,8 @@ function PlanBlock({ plan }: { plan: Plan }) {
       .filter(Boolean)
       .join(' · ') || t('m.out.nothing')
   return (
-    <div className="con-block" data-testid="con-plan">
-      <Table
+    <div style={consoleBlock} data-testid="con-plan">
+      <ConsoleTable
         title={t('m.out.planTitle', { kind: KIND_LABEL[plan.kind], total })}
         columns={[t('m.out.planCols.project'), t('m.out.planCols.service'), t('m.out.planCols.environment'), t('m.out.planCols.current'), t('m.out.planCols.action')]}
         rows={plan.entries.map((e) => [
@@ -94,9 +98,9 @@ function PlanBlock({ plan }: { plan: Plan }) {
             : { text: t(`m.out.act.${e.action}`), tone: 'info' },
         ])}
       />
-      <div className="con-muted">
+      <Box color="text-body-secondary">
         {t('m.out.planFooter', { count: plan.estimate.mutations, time: new Date(plan.expires_at).toLocaleTimeString(currentLanguage()) })}
-      </div>
+      </Box>
     </div>
   )
 }
@@ -106,14 +110,14 @@ function ProgressBlock({ block }: { block: Extract<Block, { kind: 'progress' }> 
   const items: OperationItem[] = block.items
   const status = block.status ? STATUS_LABEL[block.status] : t('m.out.starting')
   return (
-    <div className="con-block" data-testid="con-progress">
-      <div className="con-title">
+    <div style={consoleBlock} data-testid="con-progress">
+      <Box variant="strong">
         {t('m.out.operation')} <CopyId id={block.operationId} /> — {KIND_LABEL[block.powerKind]} · {status}
-        {!block.done && !block.detached && <span className="con-muted">{t('m.out.following')}</span>}
-        {block.detached && !block.done && <span className="con-muted">{t('m.out.detached')}</span>}
-      </div>
+        {!block.done && !block.detached && <Box variant="span" color="text-body-secondary">{t('m.out.following')}</Box>}
+        {block.detached && !block.done && <Box variant="span" color="text-body-secondary">{t('m.out.detached')}</Box>}
+      </Box>
       {items.length > 0 && (
-        <Table
+        <ConsoleTable
           columns={[t('m.out.progCols.project'), t('m.out.progCols.service'), t('m.out.progCols.environment'), t('m.out.progCols.result'), t('m.out.progCols.final'), t('m.out.progCols.duration')]}
           rows={items.map((i) => [
             i.label.project_name,
@@ -134,30 +138,25 @@ export function BlockView({ block }: { block: Block }) {
   switch (block.kind) {
     case 'input':
       return (
-        <div className="con-input-echo">
-          <span className="con-prompt-sign" aria-hidden>
-            ›
-          </span>{' '}
-          {block.text}
+        <div>
+          <span aria-hidden>›</span> {block.text}
         </div>
       )
     case 'text':
-      return <div className={`con-text${block.tone ? ` con-tone-${block.tone}` : ''}`}>{block.text}</div>
+      return <div style={tone(block.tone)}>{block.text}</div>
     case 'table':
-      return <Table title={block.title} columns={block.columns} rows={block.rows} />
+      return <ConsoleTable title={block.title} columns={block.columns} rows={block.rows} />
     case 'json':
-      return <pre className="con-json">{JSON.stringify(block.value, null, 2)}</pre>
+      return <pre style={consolePre}>{JSON.stringify(block.value, null, 2)}</pre>
     case 'plan':
       return <PlanBlock plan={block.plan} />
     case 'progress':
       return <ProgressBlock block={block} />
     case 'error':
       return (
-        <div className="con-text con-tone-error" role="alert">
+        <div style={tone('error')} role="alert">
           {t('m.out.error', { status: block.status ? ` ${block.status}` : '', message: block.message })}
-          {block.details !== undefined && block.details !== null && (
-            <pre className="con-json">{JSON.stringify(block.details, null, 2)}</pre>
-          )}
+          {block.details !== undefined && block.details !== null && <pre style={consolePre}>{JSON.stringify(block.details, null, 2)}</pre>}
         </div>
       )
   }

@@ -1,5 +1,6 @@
+import Box from '@cloudscape-design/components/box'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, Route, Routes } from 'react-router'
 
@@ -7,21 +8,25 @@ import { UNAUTHORIZED_EVENT, api } from '@/shared/api/client'
 import { type Mode, readMode, writeMode } from '@/features/auth/lib/mode'
 import { useIsMobile } from '@/shared/lib/mobile'
 import { CliApp } from '@/features/console/components/CliApp'
-import { ConsolePage } from '@/features/console/components/ConsolePage'
-import { Costs } from '@/features/costs/components/Costs'
-import { SecretSource } from '@/features/secrets/components/SecretSource'
-import { ProjectSecrets, Secrets } from '@/features/secrets/components/Secrets'
 import { Dashboard } from '@/features/dashboard/components/Dashboard'
-import { History } from '@/features/history/components/History'
+import { Skeleton } from '@/shared/components/States/States'
 import { Layout } from '@/app/layout/Layout'
 import { Login } from '@/features/auth/components/Login'
-import { Logs } from '@/features/logs/components/Logs'
 import { ModeChooser } from '@/features/auth/components/ModeChooser'
-import { ProjectDetail } from '@/features/projects/components/ProjectDetail'
 import { Projects } from '@/features/projects/components/Projects'
-import { Schedules } from '@/features/schedules/components/Schedules'
-import { Settings } from '@/features/settings/components/Settings'
-import { Users } from '@/features/users/components/Users'
+
+// Telas pesadas carregam sob demanda (o painel e a lista de projetos entram no pacote inicial).
+const Costs = lazy(() => import('@/features/costs/components/Costs').then((m) => ({ default: m.Costs })))
+const SecretSource = lazy(() => import('@/features/secrets/components/SecretSource').then((m) => ({ default: m.SecretSource })))
+const ProjectSecrets = lazy(() => import('@/features/secrets/components/Secrets').then((m) => ({ default: m.ProjectSecrets })))
+const Secrets = lazy(() => import('@/features/secrets/components/Secrets').then((m) => ({ default: m.Secrets })))
+const History = lazy(() => import('@/features/history/components/History').then((m) => ({ default: m.History })))
+const Logs = lazy(() => import('@/features/logs/components/Logs').then((m) => ({ default: m.Logs })))
+const ProjectDetail = lazy(() => import('@/features/projects/components/ProjectDetail').then((m) => ({ default: m.ProjectDetail })))
+const Schedules = lazy(() => import('@/features/schedules/components/Schedules').then((m) => ({ default: m.Schedules })))
+const Settings = lazy(() => import('@/features/settings/components/Settings').then((m) => ({ default: m.Settings })))
+const Users = lazy(() => import('@/features/users/components/Users').then((m) => ({ default: m.Users })))
+const ConsolePage = lazy(() => import('@/features/console/components/ConsolePage').then((m) => ({ default: m.ConsolePage })))
 
 export function App() {
   // Assina o idioma: trocar de idioma re-renderiza a árvore inteira sem remontá-la.
@@ -67,6 +72,7 @@ export function App() {
   if (!authenticated) return <Login onLogin={() => void afterLogin()} onCli={mobile ? undefined : () => setMode('cli')} />
 
   return (
+    <Suspense fallback={<Skeleton />}>
     <Routes>
       <Route element={<Layout onLogout={logout} onMode={mobile ? undefined : setMode} mobile={mobile} />}>
         <Route index element={<Dashboard />} />
@@ -82,8 +88,9 @@ export function App() {
         <Route path="console" element={mobile ? <Navigate to="/" replace /> : <ConsolePage />} />
         <Route path="users" element={<Users />} />
         <Route path="settings" element={<Settings />} />
-        <Route path="*" element={<p className="muted">{t('layout.notFound')}</p>} />
+        <Route path="*" element={<Box color="text-body-secondary">{t('layout.notFound')}</Box>} />
       </Route>
     </Routes>
+    </Suspense>
   )
 }

@@ -5,93 +5,104 @@ import { describe, expect, it } from 'vitest'
 import { mockFetch, renderWithProviders, sessionAs } from '@/test/utils'
 import { Layout } from './Layout'
 
-describe('layout', () => {
-  it('a ordem de tabulação começa pela navegação principal', async () => {
-    mockFetch({})
-    renderWithProviders(<Layout onLogout={() => undefined} />)
-    await userEvent.tab()
-    expect(screen.getByRole('link', { name: 'Visão geral' })).toHaveFocus()
-    await userEvent.tab()
-    expect(screen.getByRole('link', { name: 'Projetos' })).toHaveFocus()
-    await userEvent.tab()
-    expect(screen.getByRole('link', { name: 'Agendas' })).toHaveFocus()
-    await userEvent.tab()
-    expect(screen.getByRole('link', { name: 'Console' })).toHaveFocus()
-  })
+const sideNav = () => screen.getByRole('navigation', { name: 'Navegação lateral' })
+const linkNames = (scope: HTMLElement) =>
+  within(scope).getAllByRole('link').map((l) => l.textContent)
 
-  it('agrupa as telas em Operação, Acompanhamento e Administração', async () => {
+describe('layout', () => {
+  it('a navegação lateral lista as telas agrupadas em seções', async () => {
     mockFetch({ 'GET /api/session': sessionAs('master', 'chefe') })
-    renderWithProviders(<Layout onLogout={() => undefined} />)
-    const names = (group: string) =>
-      within(screen.getByRole('group', { name: group }))
-        .getAllByRole('link')
-        .map((l) => l.textContent)
-    await waitFor(() => expect(names('Administração')).toContain('Usuários'))
-    expect(names('Operação')).toEqual(['Visão geral', 'Projetos', 'Agendas', 'Console'])
-    expect(names('Acompanhamento')).toEqual(['Logs', 'Histórico', 'Custos'])
-    expect(names('Administração')).toEqual(['Segredos', 'Usuários', 'Configurações'])
+    renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/projects' })
+    await waitFor(() => expect(linkNames(sideNav())).toContain('Usuários'))
+    expect(linkNames(sideNav())).toEqual([
+      'Visão geral', 'Projetos', 'Agendas', 'Console', 'Logs', 'Histórico', 'Custos', 'Segredos', 'Usuários', 'Configurações',
+    ])
+    for (const group of ['Operação', 'Acompanhamento', 'Administração']) {
+      expect(within(sideNav()).getByText(group)).toBeInTheDocument()
+    }
   })
 
   it('viewer vê Configurações em Administração, sem Segredos e Usuários', async () => {
     mockFetch({ 'GET /api/session': sessionAs('viewer', 'vera') })
-    renderWithProviders(<Layout onLogout={() => undefined} />)
-    const admin = await screen.findByRole('group', { name: 'Administração' })
-    await waitFor(() => expect(within(admin).getAllByRole('link').map((l) => l.textContent)).toEqual(['Configurações']))
-  })
-
-  it('custos fica no menu e marca a tela atual', () => {
-    mockFetch({})
-    renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/costs' })
-    expect(screen.getByRole('link', { name: 'Custos' })).toHaveAttribute('aria-current', 'page')
+    renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/projects' })
+    await waitFor(() => expect(within(sideNav()).getByText('Administração')).toBeInTheDocument())
+    await waitFor(() => expect(linkNames(sideNav())).not.toContain('Segredos'))
+    expect(linkNames(sideNav())).toContain('Configurações')
+    expect(linkNames(sideNav())).not.toContain('Usuários')
   })
 
   it('marca a tela atual na navegação', () => {
     mockFetch({})
     renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/history' })
-    expect(screen.getByRole('link', { name: 'Histórico' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'Visão geral' })).not.toHaveAttribute('aria-current')
+    expect(within(sideNav()).getByRole('link', { name: 'Histórico' })).toHaveAttribute('aria-current', 'page')
+    expect(within(sideNav()).getByRole('link', { name: 'Visão geral' })).not.toHaveAttribute('aria-current')
   })
 
-  it('o botão de tema alterna e grava a escolha', async () => {
+  it('custos fica no menu e marca a tela atual', () => {
+    mockFetch({})
+    renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/costs' })
+    expect(within(sideNav()).getByRole('link', { name: 'Custos' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('a trilha mostra o caminho até a tela atual', () => {
+    mockFetch({})
+    renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/projects' })
+    const trail = screen.getByRole('navigation', { name: 'Trilha de navegação' })
+    expect(within(trail).getByRole('link', { name: 'Início' })).toBeInTheDocument()
+    expect(within(trail).getAllByText('Projetos').length).toBeGreaterThan(0)
+  })
+
+  it('o menu do usuário mostra o papel e troca tema e densidade com persistência', async () => {
+    mockFetch({ 'GET /api/session': sessionAs('admin', 'ada') })
+    renderWithProviders(<Layout onLogout={() => undefined} />)
+    const trigger = await screen.findAllByRole('button', { name: /Menu do usuário/, hidden: true }).then((all) => all[all.length - 1])
+    await userEvent.click(trigger)
+    await userEvent.click(await screen.findByText('Escuro'))
+    expect(window.localStorage.getItem('rm:theme')).toBe('dark')
+    expect(document.body).toHaveClass('awsui-dark-mode')
+
+    await userEvent.click(screen.getAllByRole('button', { name: /Menu do usuário/, hidden: true }).at(-1)!)
+    await userEvent.click(await screen.findByText('Compacta'))
+    expect(window.localStorage.getItem('rm:density')).toBe('compact')
+    expect(document.body).toHaveClass('awsui-compact-mode')
+  })
+
+  it('Ctrl+K leva o foco à busca da barra superior', async () => {
     mockFetch({})
     renderWithProviders(<Layout onLogout={() => undefined} />)
-    await userEvent.click(screen.getByRole('button', { name: /^Tema (escuro|claro)$/ }))
-    const chosen = document.documentElement.dataset.theme
-    expect(['light', 'dark']).toContain(chosen)
-    expect(window.localStorage.getItem('rm:theme')).toBe(chosen)
+    await userEvent.keyboard('{Control>}k{/Control}')
+    expect(screen.getByRole('combobox', { name: 'Buscar tela ou ação', hidden: true })).toHaveFocus()
+  })
+
+  it('a busca da barra superior leva à tela escolhida', async () => {
+    mockFetch({})
+    renderWithProviders(<Layout onLogout={() => undefined} />)
+    const search = screen.getByRole('combobox', { name: 'Buscar tela ou ação', hidden: true })
+    await userEvent.click(search)
+    await userEvent.type(search, 'Hist')
+    await userEvent.click(await screen.findByRole('option', { name: /Histórico/, hidden: true }))
+    expect(screen.getByTestId('location')).toHaveTextContent('/history')
   })
 
   describe('celular', () => {
-    it('mostra até Histórico na barra e deixa o resto em "Mais"', async () => {
+    it('não oferece o console nem o modo CLI e não tem barra inferior própria', async () => {
       mockFetch({ 'GET /api/session': sessionAs('master', 'chefe') })
-      renderWithProviders(<Layout onLogout={() => undefined} mobile />)
-      for (const name of ['Visão geral', 'Projetos', 'Agendas', 'Histórico']) {
-        expect(screen.getByRole('link', { name })).toBeInTheDocument()
-      }
-      for (const name of ['Logs', 'Usuários', 'Configurações']) {
-        expect(screen.queryByRole('link', { name })).not.toBeInTheDocument()
-      }
-      await userEvent.click(screen.getByRole('button', { name: 'Mais' }))
-      for (const name of ['Logs', 'Usuários', 'Configurações']) {
-        expect(await screen.findByRole('link', { name })).toBeInTheDocument()
-      }
-      await userEvent.keyboard('{Escape}')
-      expect(screen.queryByRole('link', { name: 'Logs' })).not.toBeInTheDocument()
+      renderWithProviders(<Layout onLogout={() => undefined} mobile onMode={() => undefined} />, { route: '/projects' })
+      // No celular a navegação fica recolhida em uma gaveta até o botão ser acionado.
+      await userEvent.click(screen.getByRole('button', { name: 'Abrir navegação' }))
+      await waitFor(() => expect(linkNames(sideNav())).toContain('Usuários'))
+      expect(linkNames(sideNav())).not.toContain('Console')
+      expect(screen.queryByRole('button', { name: /Painel de detalhes|Abrir painel de detalhes/ })).not.toBeInTheDocument()
     })
+  })
 
-    it('Usuários só aparece em "Mais" para o master, e o nome não fica no cabeçalho', async () => {
-      mockFetch({ 'GET /api/session': sessionAs('admin', 'ada') })
-      renderWithProviders(<Layout onLogout={() => undefined} mobile />)
-      await userEvent.click(screen.getByRole('button', { name: 'Mais' }))
-      expect(await screen.findByRole('link', { name: 'Configurações' })).toBeInTheDocument()
-      expect(screen.queryByRole('link', { name: 'Usuários' })).not.toBeInTheDocument()
-      expect(screen.queryByTestId('whoami')).not.toBeInTheDocument()
-    })
-
-    it('"Mais" fica marcado quando a tela atual está dentro dele', async () => {
-      mockFetch({})
-      renderWithProviders(<Layout onLogout={() => undefined} mobile />, { route: '/logs' })
-      expect(screen.getByRole('button', { name: 'Mais' })).toHaveClass('active')
-    })
+  it('a Visão geral não tem barra lateral (como o Console Home da AWS) e as telas ficam no menu Serviços', async () => {
+    mockFetch({ 'GET /api/session': sessionAs('master', 'chefe') })
+    renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/' })
+    expect(screen.queryByRole('navigation', { name: 'Navegação lateral' })).not.toBeInTheDocument()
+    const triggers = await screen.findAllByRole('button', { name: /Serviços/, hidden: true })
+    await userEvent.click(triggers[triggers.length - 1])
+    await userEvent.click(await screen.findByText('Projetos'))
+    expect(screen.getByTestId('location')).toHaveTextContent('/projects')
   })
 })

@@ -89,7 +89,8 @@
     "next": "Next: {{kind}} at {{time}} · ",
     "noServices": "No managed services. ",
     "importServices": "Import services",
-    "servicesOf": "Services of {{name}}"
+    "servicesOf": "Services of {{name}}",
+    "selectShort": "Select"
   },
   "table": {
     "service": "Service",

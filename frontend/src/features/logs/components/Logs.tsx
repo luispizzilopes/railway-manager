@@ -1,11 +1,17 @@
+import Container from '@cloudscape-design/components/container'
+import ColumnLayout from '@cloudscape-design/components/column-layout'
+import ContentLayout from '@cloudscape-design/components/content-layout'
+import FormField from '@cloudscape-design/components/form-field'
+import Header from '@cloudscape-design/components/header'
+import Select from '@cloudscape-design/components/select'
+import SpaceBetween from '@cloudscape-design/components/space-between'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
 import { api } from '@/shared/api/client'
-import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
-import { Field, Select } from '@/shared/ui/Field/Field'
+import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
 import { type LogFilterState, filtersToParams, paramsToFilters } from '@/features/logs/lib/filters'
 import { LogsPanel } from './LogsPanel'
 
@@ -74,95 +80,73 @@ export function Logs() {
   }
 
   if (dashboard.error) return <ErrorState error={dashboard.error} onRetry={() => void dashboard.refetch()} />
-  if (!dashboard.data) return <Skeleton lines={4} label={t('loadingServices')} />
+  if (!dashboard.data) return <Skeleton label={t('loadingServices')} />
 
   const missing = Boolean(instanceId) && !found
 
-  return (
-    <div className="log-page">
-      <div className="page-head">
-        <div>
-          <h1>{t('title')}</h1>
-          <p className="muted">{t('pageSubtitle')}</p>
-        </div>
-      </div>
+  const choose = { value: '', label: t('choose') }
+  const projectOptions = [choose, ...projects.map(([id, name]) => ({ value: id, label: name }))]
+  const environmentOptions = [choose, ...environments.map(([id, name]) => ({ value: id, label: name }))]
+  const serviceOptions = [choose, ...services.map((x) => ({ value: x.id, label: x.service }))]
 
-      {options.length === 0 ? (
-        <EmptyState title={t('emptyTitle')}>{t('emptyBody')}</EmptyState>
-      ) : (
-        <div className="card card-body" style={{ marginBottom: 'var(--space-4)' }}>
-          <div className="form-grid">
-            <Field label={t('project')}>
-              {(p) => (
+  return (
+    <ContentLayout header={<Header variant="h1" description={t('pageSubtitle')}>{t('title')}</Header>}>
+      <SpaceBetween size="l">
+        {options.length === 0 ? (
+          <EmptyState title={t('emptyTitle')}>{t('emptyBody')}</EmptyState>
+        ) : (
+          <Container>
+            <ColumnLayout columns={3}>
+              <FormField label={t('project')}>
                 <Select
-                  {...p}
-                  value={projectId}
+                  selectedOption={projectOptions.find((o) => o.value === projectId) ?? choose}
+                  options={projectOptions}
                   onChange={(e) => {
-                    setProjectId(e.target.value)
+                    setProjectId(e.detail.selectedOption.value ?? '')
                     setEnvironmentId('')
                     chooseInstance('')
                   }}
-                >
-                  <option value="">{t('choose')}</option>
-                  {projects.map(([id, name]) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Field label={t('environment')}>
-              {(p) => (
+                />
+              </FormField>
+              <FormField label={t('environment')}>
                 <Select
-                  {...p}
-                  value={environmentId}
+                  selectedOption={environmentOptions.find((o) => o.value === environmentId) ?? choose}
+                  options={environmentOptions}
                   disabled={!projectId}
                   onChange={(e) => {
-                    setEnvironmentId(e.target.value)
+                    setEnvironmentId(e.detail.selectedOption.value ?? '')
                     chooseInstance('')
                   }}
-                >
-                  <option value="">{t('choose')}</option>
-                  {environments.map(([id, name]) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Field label={t('service')}>
-              {(p) => (
-                <Select {...p} value={found ? instanceId : ''} disabled={!environmentId} onChange={(e) => chooseInstance(e.target.value)}>
-                  <option value="">{t('choose')}</option>
-                  {services.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.service}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          </div>
-        </div>
-      )}
+                />
+              </FormField>
+              <FormField label={t('service')}>
+                <Select
+                  selectedOption={serviceOptions.find((o) => o.value === (found ? instanceId : '')) ?? choose}
+                  options={serviceOptions}
+                  disabled={!environmentId}
+                  onChange={(e) => chooseInstance(e.detail.selectedOption.value ?? '')}
+                />
+              </FormField>
+            </ColumnLayout>
+          </Container>
+        )}
 
-      {missing ? (
-        <EmptyState title={t('missingTitle')}>{t('missingBody')}</EmptyState>
-      ) : found ? (
-        <LogsPanel
-          // A troca de serviço recomeça o estado interno do painel.
-          key={found.id}
-          instanceId={found.id}
-          filters={filters}
-          onChange={changeFilters}
-          fileName={`${found.projectName}-${found.service}-${found.environmentName}`}
-          title={`${found.service} · ${found.environmentName}`}
-        />
-      ) : options.length > 0 ? (
-        <EmptyState title={t('pickTitle')}>{t('pickBody')}</EmptyState>
-      ) : null}
-    </div>
+        {missing ? (
+          <EmptyState title={t('missingTitle')}>{t('missingBody')}</EmptyState>
+        ) : found ? (
+          <LogsPanel
+            // A troca de serviço recomeça o estado interno do painel.
+            key={found.id}
+            instanceId={found.id}
+            filters={filters}
+            onChange={changeFilters}
+            fileName={`${found.projectName}-${found.service}-${found.environmentName}`}
+            title={`${found.service} · ${found.environmentName}`}
+          />
+        ) : options.length > 0 ? (
+          <EmptyState title={t('pickTitle')}>{t('pickBody')}</EmptyState>
+        ) : null}
+      </SpaceBetween>
+    </ContentLayout>
   )
 }

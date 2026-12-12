@@ -30,7 +30,7 @@ describe('token do Railway', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Validar e salvar' }))
 
     expect(input.value).toBe('')
-    await screen.findByText('Token validado e salvo.')
+    expect((await screen.findAllByText('Token validado e salvo.')).length).toBeGreaterThan(0)
     const put = calls.find((c) => c.method === 'PUT')
     expect(put?.body).toEqual({ kind: 'account', token: SECRET })
     expect(document.body.innerHTML).not.toContain(SECRET)

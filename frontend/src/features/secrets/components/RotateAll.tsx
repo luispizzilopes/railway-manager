@@ -1,16 +1,21 @@
 // "Rotacionar todos" de um projeto: um plano por fonte, uma confirmação para o
 // conjunto e uma rotação independente por fonte, acompanhadas lado a lado.
 
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Container from '@cloudscape-design/components/container'
+import Header from '@cloudscape-design/components/header'
+import SpaceBetween from '@cloudscape-design/components/space-between'
+import StatusIndicator from '@cloudscape-design/components/status-indicator'
+import Table from '@cloudscape-design/components/table'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 
 import { api } from '@/shared/api/client'
 import type { SecretPlan, SourceSummary } from '@/shared/api/types'
 import { ConfirmDialog } from '@/shared/components/Modal/Modal'
-import { Button } from '@/shared/ui/Button/Button'
-import { Table } from '@/shared/ui/Table/Table'
+import { RouterLink } from '@/shared/components/RouterLink/RouterLink'
 import { errorMessage } from '@/shared/i18n/errors'
 import { StatusChip } from './Secrets'
 
@@ -49,37 +54,38 @@ function BatchDialog({
       onConfirm={ready > 0 ? onConfirm : onClose}
       onClose={onClose}
       message={
-        <div className="stack">
+        <SpaceBetween size="m">
           <p>{t('batch.body')}</p>
-          <Table label={t('batch.label')}>
-            <thead>
-              <tr>
-                <th>{t('list.source')}</th>
-                <th className="num">{t('list.bindings')}</th>
-                <th className="num">{t('batch.redeploys')}</th>
-                <th>{t('batch.notes')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {planned.map(({ source, plan, error }) => (
-                <tr key={source.id} data-testid="batch-plan-row">
-                  <td>
-                    {source.display_name} <span className="subtle">· {source.environment_name}</span>
-                  </td>
-                  <td className="num">{plan ? plan.bindings.length : '—'}</td>
-                  <td className="num">{plan ? redeploys(plan) : '—'}</td>
-                  <td>
-                    {error ? (
-                      <span className="result result-failed">{t('batch.planFailed', { error })}</span>
-                    ) : (
-                      plan && warnings(plan).map((w) => <div key={w} className="subtle">{w}</div>)
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </div>
+          <Table
+            variant="embedded"
+            ariaLabels={{ tableLabel: t('batch.label') }}
+            items={planned}
+            trackBy={(p) => p.source.id}
+            columnDefinitions={[
+              {
+                id: 'source',
+                header: t('list.source'),
+                cell: ({ source }) => (
+                  <span data-testid="batch-plan-row">
+                    {source.display_name} <Box variant="span" color="text-body-secondary">· {source.environment_name}</Box>
+                  </span>
+                ),
+              },
+              { id: 'bindings', header: t('list.bindings'), cell: ({ plan }) => (plan ? plan.bindings.length : '—') },
+              { id: 'redeploys', header: t('batch.redeploys'), cell: ({ plan }) => (plan ? redeploys(plan) : '—') },
+              {
+                id: 'notes',
+                header: t('batch.notes'),
+                cell: ({ plan, error }) =>
+                  error ? (
+                    <StatusIndicator type="error">{t('batch.planFailed', { error })}</StatusIndicator>
+                  ) : (
+                    plan && warnings(plan).map((w) => <Box key={w} variant="small" color="text-body-secondary">{w}</Box>)
+                  ),
+              },
+            ]}
+          />
+        </SpaceBetween>
       }
     />
   )
@@ -142,42 +148,47 @@ export function BatchProgress({ started }: { started: Started[] }) {
   }, [allDone, queryClient])
 
   return (
-    <section className="card" aria-label={t('batch.progressTitle')} data-testid="batch-progress">
-      <div className="card-head">
-        <h3>{allDone ? t('batch.progressDone') : t('batch.progressTitle')}</h3>
-      </div>
-      <Table label={t('batch.progressTitle')}>
-        <thead>
-          <tr>
-            <th>{t('list.source')}</th>
-            <th>{t('history.status')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {started.map((s, i) => {
-            const data = rotations[i].data
-            return (
-              <tr key={s.source.id} data-testid="batch-progress-row">
-                <td>
-                  <Link to={`/secrets/${s.source.id}`}>{s.source.display_name}</Link>
-                </td>
-                <td>
-                  {s.error ? (
-                    <span className="result result-failed">{s.error}</span>
-                  ) : data ? (
-                    <>
-                      <StatusChip status={data.rotation.status} />
-                      {data.rotation.error_message && <div className="subtle">{data.rotation.error_message}</div>}
-                    </>
-                  ) : (
-                    <StatusChip status="pending" />
-                  )}
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </Table>
+    <section aria-label={t('batch.progressTitle')} data-testid="batch-progress">
+      <Container header={<Header variant="h3">{allDone ? t('batch.progressDone') : t('batch.progressTitle')}</Header>}>
+        <Table
+          variant="embedded"
+          ariaLabels={{ tableLabel: t('batch.progressTitle') }}
+          items={started}
+          trackBy={(s) => s.source.id}
+          columnDefinitions={[
+            {
+              id: 'source',
+              header: t('list.source'),
+              cell: (s) => (
+                <span data-testid="batch-progress-row">
+                  <RouterLink to={`/secrets/${s.source.id}`}>{s.source.display_name}</RouterLink>
+                </span>
+              ),
+            },
+            {
+              id: 'status',
+              header: t('history.status'),
+              cell: (s) => {
+                const data = rotations[started.indexOf(s)].data
+                return s.error ? (
+                  <StatusIndicator type="error">{s.error}</StatusIndicator>
+                ) : data ? (
+                  <SpaceBetween size="xxs">
+                    <StatusChip status={data.rotation.status} />
+                    {data.rotation.error_message && (
+                      <Box variant="small" color="text-body-secondary">
+                        {data.rotation.error_message}
+                      </Box>
+                    )}
+                  </SpaceBetween>
+                ) : (
+                  <StatusChip status="pending" />
+                )
+              },
+            },
+          ]}
+        />
+      </Container>
     </section>
   )
 }

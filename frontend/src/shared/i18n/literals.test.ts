@@ -12,7 +12,6 @@ const files = import.meta.glob(['/src/**/*.tsx', '/src/**/*.ts', '!/src/**/*.tes
 
 /** Arquivos sem texto de usuário que a heurística confunde (ex.: formas SVG). */
 const EXEMPT = [
-  'shared/ui/StatusBadge/StatusBadge.tsx',
   // Falsos positivos da heurística (código TSX com `>` e `<` em expressões) e a API simulada dos testes.
   'features/console/components/output.tsx',
   'features/console/state/types.ts',

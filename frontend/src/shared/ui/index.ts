@@ -1,7 +1,0 @@
-export { Button } from '@/shared/ui/Button/Button'
-export { Checkbox, Field, Input, RadioGroup, Select, Textarea } from '@/shared/ui/Field/Field'
-export { EmptyState, ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
-export { StateIcon, StatusBadge } from '@/shared/ui/StatusBadge/StatusBadge'
-export { Table } from '@/shared/ui/Table/Table'
-export { Tabs } from '@/shared/ui/Tabs/Tabs'
-export { ToastProvider, useToast } from '@/shared/ui/Toast/Toast'

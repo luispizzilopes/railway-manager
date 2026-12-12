@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { PROJECT } from '@/test/fixtures'
-import { mockFetch, renderWithProviders } from '@/test/utils'
+import { chooseOption, mockFetch, renderWithProviders } from '@/test/utils'
 import { History, filtersFrom } from './History'
 
 const EMPTY = { items: [], total: 0, page: 1, per_page: 50 }
@@ -16,16 +16,16 @@ describe('histórico', () => {
     const url = calls.find((c) => c.url.startsWith('/api/history'))!.url
     const params = new URLSearchParams(url.split('?')[1])
     expect(Object.fromEntries(params)).toEqual({ kind: 'stop', result: 'failed', from: '2026-11-01', page: '2' })
-    expect(screen.getByLabelText('Tipo')).toHaveValue('stop')
+    expect(screen.getByRole('button', { name: /Tipo/ })).toHaveTextContent('Desligar')
   })
 
   it('aplicar filtros grava na querystring e volta à primeira página', async () => {
     mockFetch({ 'GET /api/history': EMPTY, 'GET /api/projects': { projects: [PROJECT] } })
     renderWithProviders(<History />, { route: '/history?page=3' })
-    await screen.findByRole('option', { name: 'loja' })
-    await userEvent.selectOptions(screen.getByLabelText('Projeto'), PROJECT.railway_project_id)
+    await screen.findByText('Nenhuma operação encontrada com esses filtros.')
+    await chooseOption(/Projeto/, 'loja')
     await userEvent.type(screen.getByLabelText('Ambiente'), 'staging')
-    await userEvent.selectOptions(screen.getByLabelText('Resultado'), 'failed')
+    await chooseOption(/Resultado/, 'Falhou')
     await userEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
     await waitFor(() =>
       expect(screen.getByTestId('location')).toHaveTextContent(
@@ -74,7 +74,7 @@ describe('histórico', () => {
     })
     renderWithProviders(<History />, { route: '/history?trigger=scheduled_action' })
     expect(await screen.findByTestId('history-row')).toHaveTextContent('ação agendada: todos os projetos')
-    expect(screen.getByLabelText('Origem')).toHaveValue('scheduled_action')
+    expect(screen.getByRole('button', { name: /Origem/ })).toHaveTextContent('Ação agendada')
     expect(calls.find((c) => c.url.startsWith('/api/history'))!.url).toContain('trigger=scheduled_action')
 
     // O detalhe abre sob demanda.

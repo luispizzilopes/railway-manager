@@ -1,8 +1,10 @@
 // Visão do console: saída (role="log") e linha de comando com histórico, busca e Tab.
 
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trans, useTranslation } from 'react-i18next'
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { api } from '@/shared/api/client'
 import type { Dashboard, ScheduleView, ScheduledAction } from '@/shared/api/types'
@@ -10,6 +12,7 @@ import { PAGES } from '@/features/console/commands/misc'
 import { complete } from '@/features/console/engine/complete'
 import { useConsole } from '@/features/console/context/ConsoleProvider'
 import { BlockView } from './output'
+import { consoleInput, consoleLine, consoleLog, consoleRoot, tone } from './consoleStyles'
 
 function useCompletionData() {
   const queryClient = useQueryClient()
@@ -50,6 +53,21 @@ export function Console({
   const [answer, setAnswer] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [fill, setFill] = useState<number | undefined>()
+
+  // Página e CLI ocupam o resto da janela: altura = janela - topo do console - respiro inferior.
+  useLayoutEffect(() => {
+    if (variant === 'panel') return
+    const measure = () => {
+      const top = rootRef.current?.getBoundingClientRect().top ?? 0
+      const bottom = variant === 'cli' ? 40 : 56
+      setFill(Math.max(240, window.innerHeight - top - bottom))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [variant])
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -172,11 +190,11 @@ export function Console({
   const prompt = c.prompt
   return (
     // oxlint-disable-next-line click-events-have-key-events, no-static-element-interactions -- o teclado já tem a própria linha de comando
-    <div className={`console console-${variant}`} onClick={focusInput}>
-      <div className="console-log" ref={logRef} role="log" aria-live="polite" aria-label={t('m.ui.log')}>
+    <div ref={rootRef} style={consoleRoot(variant, fill)} onClick={focusInput}>
+      <div style={consoleLog} ref={logRef} role="log" aria-live="polite" aria-label={t('m.ui.log')}>
         {c.blocks.length === 0 && welcome}
         {c.blocks.length === 0 && !welcome && (
-          <div className="con-text con-tone-muted">
+          <div style={tone('muted')}>
             <Trans t={t} i18nKey="m.ui.welcome" components={{ 1: <strong />, 2: <code /> }} />
           </div>
         )}
@@ -185,12 +203,12 @@ export function Console({
         ))}
       </div>
       {options.length > 0 && !prompt && (
-        <div className="console-options" data-testid="completion-options">
-          {options.join('   ')}
-        </div>
+        <Box color="text-body-secondary">
+          <span data-testid="completion-options">{options.join('   ')}</span>
+        </Box>
       )}
-      <div className={`console-line${prompt ? ' console-line-prompt' : ''}`}>
-        <label htmlFor="console-input" className="con-prompt-label">
+      <div style={consoleLine}>
+        <label htmlFor="console-input">
           {prompt ? (
             <>
               {prompt.question} {prompt.secret || prompt.plain ? '' : prompt.word ? `[${prompt.word}]` : t('m.ui.yesNo')}
@@ -200,12 +218,12 @@ export function Console({
           ) : (
             <span aria-hidden>›</span>
           )}
-          <span className="visually-hidden">{prompt ? '' : t('m.ui.command')}</span>
+          <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{prompt ? '' : t('m.ui.command')}</span>
         </label>
         <input
           id="console-input"
           ref={inputRef}
-          className="console-input"
+          style={consoleInput}
           type={prompt?.secret ? 'password' : 'text'}
           autoComplete="off"
           autoCapitalize="off"
@@ -224,11 +242,7 @@ export function Console({
           }}
           onKeyDown={onKeyDown}
         />
-        {c.running && !prompt && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={c.interrupt}>
-            {t('m.ui.interrupt')}
-          </button>
-        )}
+        {c.running && !prompt && <Button onClick={c.interrupt}>{t('m.ui.interrupt')}</Button>}
       </div>
     </div>
   )

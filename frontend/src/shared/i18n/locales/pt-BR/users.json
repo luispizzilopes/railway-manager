@@ -43,5 +43,8 @@
   "updated": "Usuário atualizado.",
   "removed": "Usuário removido.",
   "removeTitle": "Remover usuário",
-  "removeMessage": "Remover <1>{{user}}</1>? As sessões abertas são encerradas e o histórico de operações continua com o nome."
+  "removeMessage": "Remover <1>{{user}}</1>? As sessões abertas são encerradas e o histórico de operações continua com o nome.",
+  "actions": "Ações",
+  "selectAria": "Seleção de usuários",
+  "selectRow": "Selecionar {{user}}"
 }
