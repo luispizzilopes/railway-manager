@@ -288,7 +288,6 @@ function Shell({ onLogout, onMode, mobile }: { onLogout: () => void; onMode?: (m
         headerSelector="#top-nav"
         navigation={<SideNav nav={nav} pathname={pathname} onFollow={(href) => navigate(href)} />}
         maxContentWidth={Number.MAX_VALUE}
-        navigationHide={pathname === '/'}
         navigationOpen={navOpen}
         onNavigationChange={(e) => setNavOpen(e.detail.open)}
         toolsHide

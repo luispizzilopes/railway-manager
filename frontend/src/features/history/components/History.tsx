@@ -9,7 +9,7 @@ import Input from '@cloudscape-design/components/input'
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs'
 import Pagination from '@cloudscape-design/components/pagination'
 import Select, { type SelectProps } from '@cloudscape-design/components/select'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import StatusIndicator, { type StatusIndicatorProps } from '@cloudscape-design/components/status-indicator'
 import Table from '@cloudscape-design/components/table'
 import ColumnLayout from '@cloudscape-design/components/column-layout'
@@ -116,32 +116,32 @@ export function History() {
             }
           >
             <ColumnLayout columns={4}>
-              <FormField label={t('project')}>
+              <FormField stretch label={t('project')}>
                 {choose('project', t('all'), [
                   { value: '', label: t('all') },
                   ...(projects.data?.projects ?? []).map((pr) => ({ value: pr.railway_project_id, label: pr.display_name ?? pr.name })),
                 ])}
               </FormField>
-              <FormField label={t('serviceId')}>
+              <FormField stretch label={t('serviceId')}>
                 <Input value={draft.service ?? ''} onChange={(e) => set('service')(e.detail.value)} />
               </FormField>
-              <FormField label={t('environment')}>
+              <FormField stretch label={t('environment')}>
                 <Input placeholder={t('envPlaceholder')} value={draft.environment ?? ''} onChange={(e) => set('environment')(e.detail.value)} />
               </FormField>
-              <FormField label={t('kind')}>
+              <FormField stretch label={t('kind')}>
                 {choose('kind', t('all'), [
                   { value: '', label: t('all') },
                   { value: 'stop', label: KIND_LABEL.stop },
                   { value: 'start', label: KIND_LABEL.start },
                 ])}
               </FormField>
-              <FormField label={t('result')}>
+              <FormField stretch label={t('result')}>
                 {choose('result', t('all'), [
                   { value: '', label: t('all') },
                   ...(Object.keys(RESULT_LABEL) as ItemResult[]).map((r) => ({ value: r, label: RESULT_LABEL[r] })),
                 ])}
               </FormField>
-              <FormField label={t('trigger')}>
+              <FormField stretch label={t('trigger')}>
                 {choose('trigger', t('allF'), [
                   { value: '', label: t('allF') },
                   { value: 'manual', label: t('manual') },
@@ -149,10 +149,10 @@ export function History() {
                   { value: 'scheduled_action', label: t('scheduledAction') },
                 ])}
               </FormField>
-              <FormField label={t('from')}>
+              <FormField stretch label={t('from')}>
                 <DatePicker value={draft.from ?? ''} onChange={(e) => set('from')(e.detail.value)} placeholder={DATE_HINT} />
               </FormField>
-              <FormField label={t('to')}>
+              <FormField stretch label={t('to')}>
                 <DatePicker value={draft.to ?? ''} onChange={(e) => set('to')(e.detail.value)} placeholder={DATE_HINT} />
               </FormField>
             </ColumnLayout>

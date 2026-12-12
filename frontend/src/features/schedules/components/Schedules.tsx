@@ -12,7 +12,7 @@ import Input from '@cloudscape-design/components/input'
 import Pagination from '@cloudscape-design/components/pagination'
 import RadioGroup from '@cloudscape-design/components/radio-group'
 import Select from '@cloudscape-design/components/select'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import StatusIndicator, { type StatusIndicatorProps } from '@cloudscape-design/components/status-indicator'
 import Table from '@cloudscape-design/components/table'
 import Tabs from '@cloudscape-design/components/tabs'
@@ -221,10 +221,10 @@ export function ScheduleEditor({
         <Form>
           <SpaceBetween size="l">
             <SpaceBetween size="m">
-              <FormField label={t('editor.name')}>
+              <FormField stretch label={t('editor.name')}>
                 <Input value={draft.name} placeholder={t('editor.namePlaceholder')} onChange={(e) => set({ name: e.detail.value })} />
               </FormField>
-              <FormField label={t('editor.project')}>
+              <FormField stretch label={t('editor.project')}>
                 <Select
                   selectedOption={projectOptions.find((o) => o.value === draft.project_id) ?? null}
                   options={projectOptions}
@@ -232,7 +232,7 @@ export function ScheduleEditor({
                   onChange={(e) => set({ project_id: e.detail.selectedOption.value ?? '', environment_id: '', instance_ids: [] })}
                 />
               </FormField>
-              <FormField label={t('editor.timezone')}>
+              <FormField stretch label={t('editor.timezone')}>
                 <Autosuggest
                   value={draft.timezone}
                   options={COMMON_TIMEZONES.map((tz) => ({ value: tz }))}
@@ -242,7 +242,7 @@ export function ScheduleEditor({
               </FormField>
             </SpaceBetween>
 
-            <FormField label={t('editor.target')}>
+            <FormField stretch label={t('editor.target')}>
               <RadioGroup
                 value={draft.targetType}
                 onChange={(e) => set({ targetType: e.detail.value as Draft['targetType'] })}
@@ -253,7 +253,7 @@ export function ScheduleEditor({
               />
             </FormField>
             {draft.targetType === 'project' ? (
-              <FormField label={t('editor.environment')} description={t('editor.envHint')}>
+              <FormField stretch label={t('editor.environment')} description={t('editor.envHint')}>
                 <Select
                   selectedOption={environmentOptions.find((o) => o.value === draft.environment_id) ?? environmentOptions[0]}
                   options={environmentOptions}
@@ -280,7 +280,7 @@ export function ScheduleEditor({
               </SpaceBetween>
             )}
 
-            <FormField label={t('editor.daysTitle')}>
+            <FormField stretch label={t('editor.daysTitle')}>
               <div role="group" aria-label={t('editor.weekdays')}>
                 <SpaceBetween direction="horizontal" size="xs">
                   {DAY_LABEL.map((label, day) => (
@@ -292,7 +292,7 @@ export function ScheduleEditor({
               </div>
             </FormField>
 
-            <FormField label={t('editor.onTimes')} description={t('editor.windowHint')}>
+            <FormField stretch label={t('editor.onTimes')} description={t('editor.windowHint')}>
               <SpaceBetween size="xs">
                 {draft.windows.map((w, i) => (
                   <div key={i} data-testid="window-row">

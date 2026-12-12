@@ -8,7 +8,7 @@ import FormField from '@cloudscape-design/components/form-field'
 import Header from '@cloudscape-design/components/header'
 import Input from '@cloudscape-design/components/input'
 import Select from '@cloudscape-design/components/select'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -83,34 +83,34 @@ export function LogsPanel({ instanceId, filters, onChange, fileName, actions, ti
           >
             <SpaceBetween size="m">
               <ColumnLayout columns={3}>
-                <FormField label={t('panel.type')}>
+                <FormField stretch label={t('panel.type')}>
                   <Select
                     selectedOption={typeOptions.find((o) => o.value === filters.type) ?? typeOptions[0]}
                     options={typeOptions}
                     onChange={(e) => set({ type: e.detail.selectedOption.value as LogFilterState['type'], deployment: '' })}
                   />
                 </FormField>
-                <FormField label={t('panel.deploy')}>
+                <FormField stretch label={t('panel.deploy')}>
                   <Select
                     selectedOption={deployOptions.find((o) => o.value === filters.deployment) ?? deployOptions[0]}
                     options={deployOptions}
                     onChange={(e) => set({ deployment: e.detail.selectedOption.value ?? '' })}
                   />
                 </FormField>
-                <FormField label={t('panel.lines')}>
+                <FormField stretch label={t('panel.lines')}>
                   <Select
                     selectedOption={limitOptions.find((o) => o.value === String(filters.limit)) ?? limitOptions[0]}
                     options={limitOptions}
                     onChange={(e) => set({ limit: Number(e.detail.selectedOption.value) })}
                   />
                 </FormField>
-                <FormField label={t('panel.from')}>
+                <FormField stretch label={t('panel.from')}>
                   <Input type="text" placeholder={DATETIME_HINT} value={filters.start} onChange={(e) => set({ start: e.detail.value })} />
                 </FormField>
-                <FormField label={t('panel.to')} description={filters.end ? t('panel.toHint') : undefined}>
+                <FormField stretch label={t('panel.to')} description={filters.end ? t('panel.toHint') : undefined}>
                   <Input type="text" placeholder={DATETIME_HINT} value={filters.end} onChange={(e) => set({ end: e.detail.value })} />
                 </FormField>
-                <FormField label={t('panel.filterText')} description={t('panel.filterTextHint')}>
+                <FormField stretch label={t('panel.filterText')} description={t('panel.filterTextHint')}>
                   <Input
                     type="search"
                     value={text}
@@ -124,7 +124,7 @@ export function LogsPanel({ instanceId, filters, onChange, fileName, actions, ti
                   />
                 </FormField>
               </ColumnLayout>
-              <FormField label={t('panel.severity')}>
+              <FormField stretch label={t('panel.severity')}>
                 <SpaceBetween direction="horizontal" size="m">
                   {SEVERITIES.map((level) => (
                     <Checkbox key={level} checked={filters.severity.includes(level)} onChange={(e) => toggleSeverity(level, e.detail.checked)}>

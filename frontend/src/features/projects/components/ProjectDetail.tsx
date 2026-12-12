@@ -11,7 +11,7 @@ import Header from '@cloudscape-design/components/header'
 import Input from '@cloudscape-design/components/input'
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs'
 import Select from '@cloudscape-design/components/select'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import StatusIndicator from '@cloudscape-design/components/status-indicator'
 import Table from '@cloudscape-design/components/table'
 import Tabs from '@cloudscape-design/components/tabs'
@@ -71,10 +71,10 @@ export function AssociateForm({ projectId, onDone }: { projectId: string; onDone
         }
       >
         <SpaceBetween size="m">
-          <FormField label={t('associate.serviceId')} errorText={touched && serviceInvalid ? t('associate.invalid') : undefined}>
+          <FormField stretch label={t('associate.serviceId')} errorText={touched && serviceInvalid ? t('associate.invalid') : undefined}>
             <Input value={service} invalid={touched && serviceInvalid} onChange={(e) => setService(e.detail.value)} />
           </FormField>
-          <FormField label={t('associate.environmentId')} errorText={touched && environmentInvalid ? t('associate.invalid') : undefined}>
+          <FormField stretch label={t('associate.environmentId')} errorText={touched && environmentInvalid ? t('associate.invalid') : undefined}>
             <Input value={environment} invalid={touched && environmentInvalid} onChange={(e) => setEnvironment(e.detail.value)} />
           </FormField>
           <ErrorState error={associate.error} />
@@ -201,10 +201,10 @@ function EditProject({ project, onClose }: { project: Project; onClose: () => vo
     >
       <SpaceBetween size="m">
         <Box color="text-body-secondary">{t('edit.hint')}</Box>
-        <FormField label={t('edit.name')}>
+        <FormField stretch label={t('edit.name')}>
           <Input value={name} placeholder={project.name} onChange={(e) => setName(e.detail.value)} />
         </FormField>
-        <FormField label={t('edit.description')}>
+        <FormField stretch label={t('edit.description')}>
           <Input value={description} onChange={(e) => setDescription(e.detail.value)} />
         </FormField>
         <ErrorState error={save.error} />
@@ -381,7 +381,7 @@ export function ProjectDetail() {
                     {t('detail.logs')}
                   </Button>
                   {canManage && (
-                    <Button variant="inline-link" onClick={() => setRemoveInstance(v)}>
+                    <Button onClick={() => setRemoveInstance(v)}>
                       {t('detail.remove')}
                     </Button>
                   )}

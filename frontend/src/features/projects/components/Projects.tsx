@@ -9,7 +9,7 @@ import FormField from '@cloudscape-design/components/form-field'
 import Header from '@cloudscape-design/components/header'
 import Input from '@cloudscape-design/components/input'
 import Pagination from '@cloudscape-design/components/pagination'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import StatusIndicator from '@cloudscape-design/components/status-indicator'
 import Table from '@cloudscape-design/components/table'
 import TextFilter from '@cloudscape-design/components/text-filter'
@@ -61,7 +61,7 @@ export function RegisterProjectForm({ onDone }: { onDone: () => void }) {
         }
       >
         <SpaceBetween size="m">
-          <FormField label={t('register.id')} errorText={touched && (invalid || !id.trim()) ? t('register.idError') : undefined}>
+          <FormField stretch label={t('register.id')} errorText={touched && (invalid || !id.trim()) ? t('register.idError') : undefined}>
             <Input
               value={id}
               onChange={(e) => setId(e.detail.value)}
@@ -70,7 +70,7 @@ export function RegisterProjectForm({ onDone }: { onDone: () => void }) {
               invalid={touched && (invalid || !id.trim())}
             />
           </FormField>
-          <FormField label={t('register.name')} description={t('register.nameHint')}>
+          <FormField stretch label={t('register.name')} description={t('register.nameHint')}>
             <Input value={name} onChange={(e) => setName(e.detail.value)} />
           </FormField>
           <ErrorState error={create.error} />

@@ -10,7 +10,7 @@ import Header from '@cloudscape-design/components/header'
 import Input from '@cloudscape-design/components/input'
 import RadioGroup from '@cloudscape-design/components/radio-group'
 import Select, { type SelectProps } from '@cloudscape-design/components/select'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import StatusIndicator, { type StatusIndicatorProps } from '@cloudscape-design/components/status-indicator'
 import Table from '@cloudscape-design/components/table'
 import { useQuery } from '@tanstack/react-query'
@@ -164,7 +164,7 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
           <ErrorState error={candidates.error} onRetry={() => void candidates.refetch()} retrying={candidates.isFetching} />
           {candidates.isPending && <Skeleton />}
           {candidates.data && (
-            <FormField label={t('create.environment')}>
+            <FormField stretch label={t('create.environment')}>
               <Select
                 selectedOption={pick(envOptions, env) ?? choose}
                 options={envOptions}
@@ -177,7 +177,7 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
           )}
           {environment && (
             <>
-              <FormField label={t('create.kind')} description={t(`kindHint.${kind}`)}>
+              <FormField stretch label={t('create.kind')} description={t(`kindHint.${kind}`)}>
                 <RadioGroup
                   value={kind}
                   onChange={(e) => {
@@ -193,14 +193,14 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
               </FormField>
               {kind === 'custom' && (
                 <>
-                  <FormField label={t('create.customService')}>
+                  <FormField stretch label={t('create.customService')}>
                     <Select
                       selectedOption={pick(serviceOptions, target) ?? choose}
                       options={serviceOptions}
                       onChange={(e) => setTarget(e.detail.selectedOption.value ?? '')}
                     />
                   </FormField>
-                  <FormField label={t('create.variable')} description={t('create.variableHint')} errorText={variableInvalid ? t('binding.variableInvalid') : undefined}>
+                  <FormField stretch label={t('create.variable')} description={t('create.variableHint')} errorText={variableInvalid ? t('binding.variableInvalid') : undefined}>
                     <Input value={variable} autoComplete={false} spellcheck={false} invalid={variableInvalid} onChange={(e) => setVariable(e.detail.value)} />
                   </FormField>
                   <GeneratorFields length={length} charset={charset} onLength={setLength} onCharset={setCharset} />
@@ -208,10 +208,10 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
               )}
               {kind === 'database' && (
                 <>
-                  <FormField label={t('create.service')} description={t('create.serviceHint')}>
+                  <FormField stretch label={t('create.service')} description={t('create.serviceHint')}>
                     <Select selectedOption={pick(dbOptions, target) ?? choose} options={dbOptions} onChange={(e) => pickTarget(e.detail.selectedOption.value ?? '')} />
                   </FormField>
-                  <FormField label={t('create.engine')} description={t('create.engineHint')}>
+                  <FormField stretch label={t('create.engine')} description={t('create.engineHint')}>
                     <Select
                       selectedOption={pick(engineOptions, engine) ?? choose}
                       options={engineOptions}
@@ -221,7 +221,7 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
                 </>
               )}
               {kind === 'bucket' && (
-                <FormField label={t('create.bucket')}>
+                <FormField stretch label={t('create.bucket')}>
                   {environment.buckets.length === 0 ? (
                     <Box color="text-body-secondary">{t('create.noBuckets')}</Box>
                   ) : (
@@ -229,7 +229,7 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
                   )}
                 </FormField>
               )}
-              <FormField label={t('create.name')} description={t('create.nameHint')}>
+              <FormField stretch label={t('create.name')} description={t('create.nameHint')}>
                 <Input value={name} onChange={(e) => setName(e.detail.value)} />
               </FormField>
             </>
@@ -263,7 +263,7 @@ export function GeneratorFields({
       >
         <Input type="number" inputMode="numeric" value={length} invalid={!validLength(length)} onChange={(e) => onLength(e.detail.value)} />
       </FormField>
-      <FormField label={t('generator.charset')}>
+      <FormField stretch label={t('generator.charset')}>
         <Select selectedOption={charsets.find((c) => c.value === charset) ?? null} options={charsets} onChange={(e) => onCharset(e.detail.selectedOption.value as SecretCharset)} />
       </FormField>
     </SpaceBetween>

@@ -9,7 +9,7 @@ import Header from '@cloudscape-design/components/header'
 import Input from '@cloudscape-design/components/input'
 import ProgressBar from '@cloudscape-design/components/progress-bar'
 import Select from '@cloudscape-design/components/select'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import StatusIndicator from '@cloudscape-design/components/status-indicator'
 import Table from '@cloudscape-design/components/table'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -94,7 +94,7 @@ function Summary({ data }: { data: DashboardData }) {
   const stats = [
     { id: 'projects', label: t('stats.projects'), value: i.projects },
     { id: 'monitored', label: t('stats.monitored'), value: i.instances },
-    { id: 'active', label: t('stats.active'), value: i.running, note: i.sleeping ? t('summary.sleepingNote', { count: i.sleeping }) : undefined },
+    { id: 'active', label: t('stats.active'), value: i.running - i.sleeping, note: i.sleeping ? t('summary.sleepingNote', { count: i.sleeping }) : undefined },
     { id: 'stopped', label: t('stats.stopped'), value: i.stopped },
     { id: 'failed', label: t('stats.failed'), value: i.failed },
     { id: 'other', label: t('stats.other'), value: i.other },
@@ -478,7 +478,7 @@ export function Dashboard() {
                       </span>
                     ),
                   },
-                  { id: 'environment', header: t('filters.environment'), cell: ({ environment }) => environment.name },
+                  { id: 'environment', header: t('table.environment'), cell: ({ environment }) => environment.name },
                   { id: 'state', header: t('table.state'), cell: ({ card }) => <ServiceStatus state={card.state} freshness={card.freshness} /> },
                   {
                     id: 'reading',

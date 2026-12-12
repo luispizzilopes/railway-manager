@@ -67,7 +67,8 @@ describe('dashboard', () => {
     })
     renderWithProviders(<Dashboard />)
     const running = await screen.findByTestId('stat-active')
-    expect(running).toHaveTextContent('3')
+    // `running` conta também os dormindo: o número grande são só os ativos de fato.
+    expect(running).toHaveTextContent('2')
     expect(running).toHaveTextContent('1 dormindo')
     expect(screen.getByTestId('stat-monitored')).toHaveTextContent('5')
   })

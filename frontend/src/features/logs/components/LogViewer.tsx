@@ -4,7 +4,7 @@ import Button from '@cloudscape-design/components/button'
 import Checkbox from '@cloudscape-design/components/checkbox'
 import FormField from '@cloudscape-design/components/form-field'
 import Input from '@cloudscape-design/components/input'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -192,7 +192,7 @@ export function LogViewer({ lines, loading, error, notice, truncated, noDeployme
   return (
     <SpaceBetween size="s">
       <SpaceBetween direction="horizontal" size="s" alignItems="end">
-        <FormField label={t('viewer.searchLabel')}>
+        <FormField stretch label={t('viewer.searchLabel')}>
           <Input type="search" value={query} onChange={(e) => setQuery(e.detail.value)} placeholder={t('viewer.searchPlaceholder')} />
         </FormField>
         <Checkbox checked={wrap} onChange={(e) => setWrap(e.detail.checked)}>

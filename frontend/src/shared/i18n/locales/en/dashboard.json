@@ -96,7 +96,8 @@
     "service": "Service",
     "state": "State",
     "reading": "Reading",
-    "actions": "Actions"
+    "actions": "Actions",
+    "environment": "Environment"
   },
   "recent": {
     "title": "Latest operations",
