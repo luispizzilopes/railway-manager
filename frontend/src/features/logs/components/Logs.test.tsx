@@ -1,9 +1,8 @@
 import { screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { card, dashboard } from '@/test/fixtures'
-import { mockFetch, renderWithProviders } from '@/test/utils'
+import { chooseOption, mockFetch, renderWithProviders } from '@/test/utils'
 import { Logs } from './Logs'
 
 const LOGS = {
@@ -30,9 +29,9 @@ describe('tela Logs', () => {
     mockFetch(routes())
     renderWithProviders(<Logs />, { route: '/logs', path: '/logs' })
     expect(await screen.findByText('Escolha um serviço')).toBeInTheDocument()
-    await userEvent.selectOptions(screen.getByLabelText('Projeto'), 'loja')
-    await userEvent.selectOptions(screen.getByLabelText('Ambiente'), 'production')
-    await userEvent.selectOptions(screen.getByLabelText('Serviço'), 'api')
+    await chooseOption(/Projeto/, 'loja')
+    await chooseOption(/Ambiente/, 'production')
+    await chooseOption(/Serviço/, 'api')
     expect(await screen.findByText('falhou ao conectar')).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/logs?instance=i-1')
   })
@@ -41,8 +40,8 @@ describe('tela Logs', () => {
     const calls = mockFetch(routes())
     renderWithProviders(<Logs />, { route: '/logs?instance=i-1&severity=error', path: '/logs' })
     expect(await screen.findByText('falhou ao conectar')).toBeInTheDocument()
-    expect(screen.getByLabelText('Projeto')).toHaveValue('p-1')
-    expect(screen.getByLabelText('Serviço')).toHaveValue('i-1')
+    expect(screen.getByRole('button', { name: /Projeto/ })).toHaveTextContent('loja')
+    expect(screen.getByRole('button', { name: /Serviço/ })).toHaveTextContent('api')
     expect(screen.getByLabelText('ERRO')).toBeChecked()
     const logCall = calls.find((c) => c.url.includes('/logs?'))!
     expect(new URL(logCall.url, 'http://x').searchParams.get('severity')).toBe('error')
@@ -52,7 +51,7 @@ describe('tela Logs', () => {
     mockFetch(routes())
     renderWithProviders(<Logs />, { route: '/logs?instance=sumiu', path: '/logs' })
     expect(await screen.findByText('Serviço não encontrado')).toBeInTheDocument()
-    expect(screen.getByLabelText('Projeto')).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Projeto/ })).toBeEnabled()
   })
 
   it('sem serviços gerenciados orienta a importar', async () => {

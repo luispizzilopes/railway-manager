@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { type Call, mockFetch, renderWithProviders } from '@/test/utils'
+import { type Call, chooseOption, mockFetch, renderWithProviders } from '@/test/utils'
 import { DEFAULT_FILTERS, type LogFilterState } from '@/features/logs/lib/filters'
 import { LogsPanel } from './LogsPanel'
 
@@ -44,7 +44,8 @@ describe('LogsPanel', () => {
     expect(await screen.findByText('tudo certo')).toBeInTheDocument()
     expect(await screen.findByText('Acompanhando ao vivo.')).toBeInTheDocument()
 
-    await userEvent.selectOptions(await screen.findByLabelText('Deploy'), 'd-old')
+    await screen.findByText('tudo certo')
+    await chooseOption(/Deploy/, /FAILED/)
     expect(await screen.findByText('crash antigo')).toBeInTheDocument()
     expect(screen.getByText(/deploy anterior/)).toBeInTheDocument()
     expect(screen.queryByText('Acompanhando ao vivo.')).not.toBeInTheDocument()
@@ -58,7 +59,7 @@ describe('LogsPanel', () => {
     })
     renderWithProviders(<Harness />)
     await screen.findByText('npm install')
-    await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'build')
+    await chooseOption(/Tipo/, 'Build')
     await userEvent.click(screen.getByLabelText('ERRO'))
     await userEvent.click(screen.getByLabelText('AVISO'))
     const last = new URL(calls.filter((c) => c.url.includes('/logs')).at(-1)!.url, 'http://x').searchParams

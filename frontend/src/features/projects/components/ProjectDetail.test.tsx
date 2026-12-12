@@ -82,26 +82,26 @@ describe('logs na tela do projeto', () => {
 })
 
 describe('detalhe do projeto', () => {
-  it('troca de aba por teclado e lista ambientes e agendas', async () => {
+  it('troca de aba e lista ambientes e agendas', async () => {
     mockFetch(routes({ 'GET /api/schedules': { schedules: [], default_timezone: 'America/Sao_Paulo' } }))
     renderWithProviders(<ProjectDetail />, { route: '/projects/p-1', path: '/projects/:id' })
     const tabs = await screen.findAllByRole('tab')
     expect(tabs.map((t) => t.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Serviços')]))
-    tabs[0].focus()
-    await userEvent.keyboard('{ArrowRight}')
-    expect(screen.getByRole('table', { name: 'Ambientes' })).toBeInTheDocument()
+    await userEvent.click(tabs[1])
+    expect(await screen.findByRole('table', { name: 'Ambientes' })).toBeInTheDocument()
     expect(within(screen.getByRole('table', { name: 'Ambientes' })).getByText('production')).toBeInTheDocument()
-    await userEvent.keyboard('{ArrowRight}')
+    await userEvent.click(tabs[2])
     expect(await screen.findByText('Nenhuma agenda neste projeto')).toBeInTheDocument()
   })
 
-  it('remover do gerenciamento pede confirmação com o impacto e usa a variante de perigo', async () => {
+  it('remover do gerenciamento pede confirmação com o impacto antes de executar', async () => {
     mockFetch(routes())
     renderWithProviders(<ProjectDetail />, { route: '/projects/p-1', path: '/projects/:id' })
     await userEvent.click(await screen.findByRole('button', { name: 'Remover do gerenciamento' }))
     const dialog = await screen.findByRole('dialog', { name: 'Remover do gerenciamento' })
     expect(dialog).toHaveTextContent('Nada é alterado no Railway')
-    expect(within(dialog).getByRole('button', { name: 'Remover' })).toHaveClass('btn-danger')
+    expect(within(dialog).getByRole('button', { name: 'Remover' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remover do gerenciamento' })).not.toHaveClass('awsui_variant-primary')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

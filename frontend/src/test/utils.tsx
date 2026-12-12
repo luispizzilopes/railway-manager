@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { vi } from 'vitest'
 
 import type { Role } from '@/shared/api/types'
+import { CloudscapeI18n } from '@/shared/i18n/CloudscapeI18n'
+import { NotificationsBar, NotificationsProvider } from '@/shared/notifications/Notifications'
 
 export interface Call {
   method: string
@@ -50,19 +52,43 @@ export function renderWithProviders(ui: ReactElement, { route = '/', path = '*' 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[route]}>
-        <Routes>
-          <Route
-            path={path}
-            element={
-              <>
-                {ui}
-                <LocationDisplay />
-              </>
-            }
-          />
-        </Routes>
-      </MemoryRouter>
+      <CloudscapeI18n>
+        <NotificationsProvider>
+          <MemoryRouter initialEntries={[route]}>
+            <Routes>
+              <Route
+                path={path}
+                element={
+                  <>
+                    <NotificationsBar />
+                    {ui}
+                    <LocationDisplay />
+                  </>
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </NotificationsProvider>
+      </CloudscapeI18n>
     </QueryClientProvider>,
   )
+}
+
+/** Escolhe uma opção de um `Select` do Cloudscape: abre pelo rótulo do campo e clica na opção. */
+export async function chooseOption(fieldLabel: string | RegExp, optionName: string | RegExp) {
+  const { screen } = await import('@testing-library/react')
+  const userEvent = (await import('@testing-library/user-event')).default
+  await userEvent.click(screen.getByRole('button', { name: fieldLabel }))
+  await userEvent.click(await screen.findByRole('option', { name: optionName }))
+}
+
+/** A linha da tabela que contém o elemento (as tabelas do Cloudscape não aceitam atributos na `<tr>`). */
+export const rowOf = (el: HTMLElement): HTMLElement => el.closest('tr') as HTMLElement
+
+/** Abre o menu do usuário da barra superior (em jsdom a barra recolhe: usa o último gatilho). */
+export async function openUserMenu() {
+  const { screen } = await import('@testing-library/react')
+  const userEvent = (await import('@testing-library/user-event')).default
+  const triggers = await screen.findAllByRole('button', { name: /Menu do usuário/, hidden: true })
+  await userEvent.click(triggers[triggers.length - 1])
 }

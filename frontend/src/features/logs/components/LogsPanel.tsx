@@ -1,14 +1,24 @@
+import Alert from '@cloudscape-design/components/alert'
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Checkbox from '@cloudscape-design/components/checkbox'
+import ColumnLayout from '@cloudscape-design/components/column-layout'
+import Container from '@cloudscape-design/components/container'
+import FormField from '@cloudscape-design/components/form-field'
+import Header from '@cloudscape-design/components/header'
+import Input from '@cloudscape-design/components/input'
+import Select from '@cloudscape-design/components/select'
+import SpaceBetween from '@cloudscape-design/components/space-between'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api } from '@/shared/api/client'
-import { Button } from '@/shared/ui/Button/Button'
-import { Checkbox, Field, Input, Select } from '@/shared/ui/Field/Field'
 import { formatDateTime, shortId } from '@/shared/lib/format'
 import { type LogFilterState, LIMITS, SEVERITIES, toApiFilters } from '@/features/logs/lib/filters'
 import { LogViewer, severityLabel } from './LogViewer'
 import { useLogs } from '@/features/logs/hooks/useLogs'
+import { DATETIME_HINT } from '@/shared/lib/brand'
 
 const LOG_TYPES = ['runtime', 'build'] as const
 
@@ -50,134 +60,120 @@ export function LogsPanel({ instanceId, filters, onChange, fileName, actions, ti
   }
 
   const noDeployment = logs.deployment !== null && logs.deployment.id === null
+  const typeOptions = LOG_TYPES.map((type) => ({ value: type, label: t(`panel.${type}`) }))
+  const deployOptions = [
+    { value: '', label: t('panel.current') },
+    ...list.map((d) => ({
+      value: d.id,
+      label: `${d.status} · ${d.created_at ? formatDateTime(d.created_at) : t('panel.noDate')} · ${shortId(d.id)}${d.is_current ? t('panel.currentTag') : ''}`,
+    })),
+  ]
+  const limitOptions = LIMITS.map((n) => ({ value: String(n), label: String(n) }))
+
   return (
-    <section className="log-panel" aria-label={t('title')}>
-      <div className="log-panel-head">
-        <h2>{title ?? t('title')}</h2>
-        <div className="row">{actions}</div>
-      </div>
+    <section aria-label={t('title')}>
+      <Container header={<Header variant="h2" actions={actions}>{title ?? t('title')}</Header>}>
+        <SpaceBetween size="m">
+          <form
+            aria-label={t('panel.filters')}
+            onSubmit={(e) => {
+              e.preventDefault()
+              commitText()
+            }}
+          >
+            <SpaceBetween size="m">
+              <ColumnLayout columns={3}>
+                <FormField label={t('panel.type')}>
+                  <Select
+                    selectedOption={typeOptions.find((o) => o.value === filters.type) ?? typeOptions[0]}
+                    options={typeOptions}
+                    onChange={(e) => set({ type: e.detail.selectedOption.value as LogFilterState['type'], deployment: '' })}
+                  />
+                </FormField>
+                <FormField label={t('panel.deploy')}>
+                  <Select
+                    selectedOption={deployOptions.find((o) => o.value === filters.deployment) ?? deployOptions[0]}
+                    options={deployOptions}
+                    onChange={(e) => set({ deployment: e.detail.selectedOption.value ?? '' })}
+                  />
+                </FormField>
+                <FormField label={t('panel.lines')}>
+                  <Select
+                    selectedOption={limitOptions.find((o) => o.value === String(filters.limit)) ?? limitOptions[0]}
+                    options={limitOptions}
+                    onChange={(e) => set({ limit: Number(e.detail.selectedOption.value) })}
+                  />
+                </FormField>
+                <FormField label={t('panel.from')}>
+                  <Input type="text" placeholder={DATETIME_HINT} value={filters.start} onChange={(e) => set({ start: e.detail.value })} />
+                </FormField>
+                <FormField label={t('panel.to')} description={filters.end ? t('panel.toHint') : undefined}>
+                  <Input type="text" placeholder={DATETIME_HINT} value={filters.end} onChange={(e) => set({ end: e.detail.value })} />
+                </FormField>
+                <FormField label={t('panel.filterText')} description={t('panel.filterTextHint')}>
+                  <Input
+                    type="search"
+                    value={text}
+                    onChange={(e) => setText(e.detail.value)}
+                    onBlur={commitText}
+                    onKeyDown={(e) => {
+                      // O formulário tem vários campos e nenhum botão de envio: o Enter é tratado aqui.
+                      if (e.detail.key === 'Enter') commitText()
+                    }}
+                    placeholder={t('panel.filterPlaceholder')}
+                  />
+                </FormField>
+              </ColumnLayout>
+              <FormField label={t('panel.severity')}>
+                <SpaceBetween direction="horizontal" size="m">
+                  {SEVERITIES.map((level) => (
+                    <Checkbox key={level} checked={filters.severity.includes(level)} onChange={(e) => toggleSeverity(level, e.detail.checked)}>
+                      {severityLabel(level)}
+                    </Checkbox>
+                  ))}
+                </SpaceBetween>
+              </FormField>
+            </SpaceBetween>
+          </form>
 
-      <form
-        className="log-filters"
-        aria-label={t('panel.filters')}
-        onSubmit={(e) => {
-          e.preventDefault()
-          commitText()
-        }}
-      >
-        <Field label={t('panel.type')}>
-          {(p) => (
-            <Select {...p} value={filters.type} onChange={(e) => set({ type: e.target.value as LogFilterState['type'], deployment: '' })}>
-              {LOG_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {t(`panel.${type}`)}
-                </option>
-              ))}
-            </Select>
+          {logs.deployment && logs.deployment.id && !logs.deployment.isCurrent && (
+            <Alert type="info">
+              <span role="status">{t('panel.oldDeploy', { status: logs.deployment.status ?? t('panel.noStatus') })}</span>
+            </Alert>
           )}
-        </Field>
-        <Field label={t('panel.deploy')}>
-          {(p) => (
-            <Select {...p} value={filters.deployment} onChange={(e) => set({ deployment: e.target.value })}>
-              <option value="">{t('panel.current')}</option>
-              {list.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.status} · {d.created_at ? formatDateTime(d.created_at) : t('panel.noDate')} · {shortId(d.id)}
-                  {d.is_current ? t('panel.currentTag') : ''}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label={t('panel.from')}>
-          {(p) => <Input {...p} type="datetime-local" value={filters.start} onChange={(e) => set({ start: e.target.value })} />}
-        </Field>
-        <Field label={t('panel.to')} hint={filters.end ? t('panel.toHint') : undefined}>
-          {(p) => <Input {...p} type="datetime-local" value={filters.end} onChange={(e) => set({ end: e.target.value })} />}
-        </Field>
-        <Field label={t('panel.lines')}>
-          {(p) => (
-            <Select {...p} value={filters.limit} onChange={(e) => set({ limit: Number(e.target.value) })}>
-              {LIMITS.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <fieldset className="log-severities">
-          <legend>{t('panel.severity')}</legend>
-          {SEVERITIES.map((level) => (
-            <Checkbox
-              key={level}
-              label={severityLabel(level)}
-              checked={filters.severity.includes(level)}
-              onChange={(e) => toggleSeverity(level, e.target.checked)}
-            />
-          ))}
-        </fieldset>
-        <Field label={t('panel.filterText')} hint={t('panel.filterTextHint')} className="log-filter-text">
-          {(p) => (
-            <Input
-              {...p}
-              type="search"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onBlur={commitText}
-              onKeyDown={(e) => {
-                // O formulário tem vários campos e nenhum botão de envio: o Enter é tratado aqui.
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  commitText()
-                }
-              }}
-              placeholder={t('panel.filterPlaceholder')}
-            />
-          )}
-        </Field>
-      </form>
 
-      {logs.deployment && logs.deployment.id && !logs.deployment.isCurrent && (
-        <div className="alert alert-info" role="status">
-          <span className="alert-text">
-            {t('panel.oldDeploy', { status: logs.deployment.status ?? t('panel.noStatus') })}
-          </span>
-        </div>
-      )}
-
-      <LogViewer
-        lines={logs.lines}
-        loading={logs.loading}
-        error={logs.error}
-        notice={logs.notice}
-        truncated={logs.truncated}
-        noDeployment={noDeployment}
-        fileName={fileName}
-        onRetry={logs.reload}
-        toolbar={
-          <>
-            {live && (
-              <Button size="sm" onClick={() => logs.setPaused(!logs.paused)} aria-pressed={logs.paused}>
-                {logs.paused ? t('panel.resume') : t('panel.pause')}
-              </Button>
-            )}
-            <Button size="sm" onClick={logs.reload} loading={logs.loading}>
-              {t('panel.refresh')}
-            </Button>
-          </>
-        }
-      />
-      {live && !logs.paused && !noDeployment && (
-        <p className="subtle" role="status">
-          {t('panel.live')}
-        </p>
-      )}
-      {live && logs.paused && (
-        <p className="subtle" role="status">
-          {t('panel.paused')}
-        </p>
-      )}
+          <LogViewer
+            lines={logs.lines}
+            loading={logs.loading}
+            error={logs.error}
+            notice={logs.notice}
+            truncated={logs.truncated}
+            noDeployment={noDeployment}
+            fileName={fileName}
+            onRetry={logs.reload}
+            toolbar={
+              <>
+                {live && (
+                  <Button onClick={() => logs.setPaused(!logs.paused)}>{logs.paused ? t('panel.resume') : t('panel.pause')}</Button>
+                )}
+                <Button onClick={logs.reload} loading={logs.loading}>
+                  {t('panel.refresh')}
+                </Button>
+              </>
+            }
+          />
+          {live && !logs.paused && !noDeployment && (
+            <Box color="text-body-secondary" variant="small">
+              <span role="status">{t('panel.live')}</span>
+            </Box>
+          )}
+          {live && logs.paused && (
+            <Box color="text-body-secondary" variant="small">
+              <span role="status">{t('panel.paused')}</span>
+            </Box>
+          )}
+        </SpaceBetween>
+      </Container>
     </section>
   )
 }

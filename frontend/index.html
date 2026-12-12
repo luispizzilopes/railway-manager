@@ -5,19 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
-    <style>
-      /* Ordem das camadas fixada antes de qualquer CSS: o CSS dos componentes pode chegar ao bundle antes de styles/index.css. */
-      @layer reset, tokens, base, components, pages, utilities;
-    </style>
     <script>
-      // Aplica o tema antes da primeira pintura (mesma regra de src/theme.ts).
-      try {
-        var t = localStorage.getItem('rm:theme')
-        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-        document.documentElement.dataset.theme = t
-      } catch (e) {
-        document.documentElement.dataset.theme = 'light'
-      }
       // Idioma salvo no <html lang> antes da primeira pintura (a regra completa fica em src/shared/i18n).
       try {
         if (localStorage.getItem('rm:lang') === 'en') document.documentElement.lang = 'en'
@@ -26,6 +14,15 @@
     <title>Railway Manager</title>
   </head>
   <body>
+    <script>
+      // Tema e densidade antes da primeira pintura (mesma regra de src/shared/lib/theme.ts e density.ts).
+      try {
+        var t = localStorage.getItem('rm:theme')
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        if (t === 'dark') document.body.classList.add('awsui-dark-mode')
+        if (localStorage.getItem('rm:density') === 'compact') document.body.classList.add('awsui-compact-mode')
+      } catch (e) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/app/main.tsx"></script>
   </body>

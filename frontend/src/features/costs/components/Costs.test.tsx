@@ -20,7 +20,7 @@ describe('tela Custos', () => {
     const summary = await screen.findByTestId('costs-summary')
     expect(brl(within(summary).getByTestId('cost-current').textContent ?? '')).toContain('US$ 13,50')
     expect(brl(within(summary).getByTestId('cost-estimated').textContent ?? '')).toContain('US$ 32,00')
-    expect(within(summary).getByText('Memória')).toBeInTheDocument()
+    expect(within(summary).getAllByText('Memória').length).toBeGreaterThan(0)
     expect(screen.getByText(/Ciclo de .*2026 a .*2026/)).toBeInTheDocument()
     const rows = screen.getAllByTestId('cost-row')
     expect(rows.map((r) => within(r).getByRole('link').textContent)).toEqual(['loja', 'blog'])

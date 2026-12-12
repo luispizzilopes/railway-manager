@@ -1,7 +1,7 @@
 import { type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { errorMessage } from '@/shared/i18n/errors'
-import { useToast } from '@/shared/ui/Toast/Toast'
+import { useNotify } from '@/shared/notifications/Notifications'
 
 /** Mutation com o feedback padrão: aviso de sucesso/erro e atualização das consultas afetadas.
  *  O botão usa `isPending` em `loading`, o que também impede o envio duplicado. */
@@ -16,7 +16,7 @@ export function useFeedbackMutation<Data, Vars = void>({
   invalidate?: QueryKey[]
   onSuccess?: (data: Data, vars: Vars) => void
 }) {
-  const toast = useToast()
+  const toast = useNotify()
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn,

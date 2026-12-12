@@ -1,95 +1,49 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react'
+// Diálogos sobre o Modal do Cloudscape: foco preso e devolvido, fechamento por Esc e pelo botão de fechar.
 
+import Alert from '@cloudscape-design/components/alert'
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import CloudscapeModal from '@cloudscape-design/components/modal'
+import SpaceBetween from '@cloudscape-design/components/space-between'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Icon } from '@/shared/components/Icon/Icon'
-import { Button } from '@/shared/ui/Button/Button'
-import { ErrorState } from '@/shared/ui/Feedback/Feedback'
-import '@/shared/ui/Dialog/Dialog.css'
+import { ErrorState } from '@/shared/components/States/States'
 
-const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
-
-// Contador para suportar modais empilhados: o rolamento só volta quando o último fecha.
-let scrollLocks = 0
-let previousOverflow = ''
-
-function lockScroll() {
-  if (scrollLocks++ === 0) {
-    previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-  }
-}
-
-function unlockScroll() {
-  if (--scrollLocks === 0) document.body.style.overflow = previousOverflow
-}
-
-/** Diálogo sobre o elemento nativo `<dialog>`: foco preso, fundo inerte e Esc de graça.
- *  Ao fechar, o foco volta a quem abriu. */
+/** O modal vive enquanto o componente estiver montado; `footer` recebe os botões de ação (à direita). */
 export function Modal({
   title,
   onClose,
   children,
   footer,
+  size,
 }: {
   title: ReactNode
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
+  size?: 'small' | 'medium' | 'large' | 'max'
 }) {
-  const titleId = useId()
   const { t } = useTranslation()
-  const ref = useRef<HTMLDialogElement>(null)
-  const onCloseRef = useRef(onClose)
-  useEffect(() => {
-    onCloseRef.current = onClose
-  })
-
-  useEffect(() => {
-    const dialog = ref.current
-    if (!dialog) return
-    const opener = document.activeElement as HTMLElement | null
-    lockScroll()
-    const native = typeof dialog.showModal === 'function'
-    if (native) dialog.showModal()
-    else dialog.setAttribute('open', '')
-    // Foco inicial: primeiro campo do conteúdo; sem ele, o primeiro controle ou o próprio diálogo.
-    const first = dialog.querySelector<HTMLElement>('.modal-body input, .modal-body select, .modal-body textarea')
-    ;(first ?? dialog.querySelector<HTMLElement>(FOCUSABLE) ?? dialog).focus()
-
-    const onCancel = (e: Event) => {
-      e.preventDefault()
-      onCloseRef.current()
-    }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCloseRef.current()
-    dialog.addEventListener('cancel', onCancel)
-    if (!native) window.addEventListener('keydown', onKey)
-    return () => {
-      dialog.removeEventListener('cancel', onCancel)
-      window.removeEventListener('keydown', onKey)
-      unlockScroll()
-      opener?.focus?.()
-    }
-  }, [])
-
   return (
-    <dialog
-      ref={ref}
-      className="modal"
-      aria-labelledby={titleId}
-      tabIndex={-1}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    <CloudscapeModal
+      visible
+      onDismiss={onClose}
+      header={title}
+      closeAriaLabel={t('ui.close')}
+      size={size}
+      footer={
+        footer ? (
+          <Box float="right">
+            <SpaceBetween direction="horizontal" size="xs">
+              {footer}
+            </SpaceBetween>
+          </Box>
+        ) : undefined
+      }
     >
-      <div className="modal-head">
-        <h2 id={titleId}>{title}</h2>
-        <span className="spacer" />
-        <Button variant="ghost" size="sm" onClick={onClose} aria-label={t('ui.close')}>
-          <Icon name="close" />
-        </Button>
-      </div>
-      <div className="modal-body">{children}</div>
-      {footer && <div className="modal-foot">{footer}</div>}
-    </dialog>
+      {children}
+    </CloudscapeModal>
   )
 }
 
@@ -97,7 +51,6 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel,
-  danger,
   busy,
   error,
   onConfirm,
@@ -106,6 +59,7 @@ export function ConfirmDialog({
   title: string
   message: ReactNode
   confirmLabel: string
+  /** Mantido por compatibilidade com as telas: a confirmação é sempre o botão primário do modal. */
   danger?: boolean
   busy?: boolean
   error?: string | null
@@ -119,15 +73,19 @@ export function ConfirmDialog({
       onClose={onClose}
       footer={
         <>
-          <Button onClick={onClose}>{t('ui.cancel')}</Button>
-          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} loading={busy}>
+          <Button variant="link" onClick={onClose}>
+            {t('ui.cancel')}
+          </Button>
+          <Button variant="primary" onClick={onConfirm} loading={busy}>
             {confirmLabel}
           </Button>
         </>
       }
     >
-      <div>{message}</div>
-      {error && <div className="alert alert-danger">{error}</div>}
+      <SpaceBetween size="m">
+        <div>{message}</div>
+        {error && <Alert type="error">{error}</Alert>}
+      </SpaceBetween>
     </Modal>
   )
 }

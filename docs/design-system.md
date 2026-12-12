@@ -1,54 +1,39 @@
 # Sistema de design do frontend
 
-Identidade visual própria e sóbria: superfícies planas com linha fina, uma cor de destaque (azul-tinta) para ações e foco, e cor semântica **só** para estado (ok, atenção, falha, informação). Sem brilhos, gradientes decorativos, animações contínuas nem rótulos em caixa-alta espaçada. Fonte proporcional (IBM Plex Sans) para a interface e monoespaçada (IBM Plex Mono) apenas para dados: nomes de serviço, IDs, números e horários.
+A interface usa o **Cloudscape Design System** (Apache 2.0), o mesmo sistema do console da AWS: layout, tipografia, cores, densidade, componentes e acessibilidade vêm da biblioteca. O projeto **não** usa logo, nome nem ícones de serviços da AWS; a marca na barra superior é a do próprio Railway Manager (`src/shared/lib/brand.ts`).
 
-## Marca e ícones
+## Pacotes
 
-- **Marca**: só o nome em texto (`shared/components/Brand.tsx`); não há logo nem favicon.
-- **Ícones** (`shared/components/Icon/Icon.tsx`): Phosphor (`@phosphor-icons/react`, peso regular). Para um novo ícone, importe o glifo e registre-o em `ICONS`; os ícones de estado do `StatusBadge` são desenhos próprios, com formas distintas.
+`@cloudscape-design/components`, `global-styles` (importado em `src/app/main.tsx`), `design-tokens`, `collection-hooks`, `board-components` e `chart-components`. As versões são fixadas com `~` no `package.json`; atualize de propósito.
 
 ## Estrutura
 
 ```
-frontend/src/styles/
-  index.css     ordem das camadas e dos imports (a ordem define a cascata: não reordene)
-  tokens.css    tokens semânticos dos temas claro e escuro (valores em OKLCH)
-  base.css      reset, tipografia, painéis (.card) e utilitários
-frontend/src/app/layout/layout.css, mobile.css   layout da aplicação e regras de celular
-frontend/src/features/<tela>/styles/*.css        CSS de cada tela (dashboard, projects, auth, history, console, logs)
-frontend/src/shared/components/<Nome>/*.css      CSS de componentes compartilhados (paleta de comandos, andamento de operação)
-frontend/src/shared/ui/<Nome>/                     componentes base, cada um com o próprio CSS em `@layer components`
+frontend/src/app/layout/Layout.tsx     shell: TopNavigation, SideNavigation, breadcrumbs, notificações, painel do console
+frontend/src/app/layout/breadcrumbs.tsx   último item da trilha (telas de detalhe chamam useBreadcrumbTail)
+frontend/src/features/<tela>/          telas, cada uma no padrão do console AWS
+frontend/src/shared/components/        ServiceStatus, States, Modal, OperationFlow, RouterLink, ProjectDomains, LanguageSwitcher
+frontend/src/shared/notifications/     NotificationsProvider / NotificationsBar (Flashbar) / useNotify
+frontend/src/shared/hooks/             useTableCollection (filtro, ordenação, paginação e seleção), useFeedbackMutation
+frontend/src/shared/i18n/CloudscapeI18n.tsx   textos internos do Cloudscape por idioma + useCloudscapeStrings
 ```
 
 ## Regras
 
-- **Componentes só usam tokens semânticos** (`--surface`, `--text-2`, `--accent`, `--ok`, `--fail`…), nunca valores soltos. Trocar a cor de destaque ou o tema é mudar `tokens.css`.
-- **Tema**: `data-theme` no `<html>`. Segue o sistema; a escolha manual fica em `localStorage` (`rm:theme`) e o script do `index.html` a aplica antes da primeira pintura. Lógica em `src/shared/lib/theme.ts`.
-- **Contraste**: `src/styles/contrast.test.ts` lê `tokens.css` e exige WCAG AA (4,5:1) nos pares de texto/fundo e estado/fundo de ambos os temas. Ao criar um token de texto ou estado, inclua o par na lista do teste.
-- **Estado nunca só por cor**: `StatusBadge` combina cor, ícone de forma própria e texto.
-- **Movimento**: apenas transições curtas; `prefers-reduced-motion` desativa tudo centralmente.
-
-## Componentes base (`shared/ui`)
-
-| Componente | Uso |
-| --- | --- |
-| `Button` | `variant` primary/secondary/danger/ghost, `size` md/sm, `loading` (desabilita e evita envio duplicado) |
-| `Field` + `Input`/`Select`/`Textarea` | rótulo, dica e erro ligados ao controle por ARIA; `Checkbox`, `RadioGroup` |
-| `StatusBadge` | estado observado do serviço |
-| `Table` | tabela densa com rolagem horizontal contida; colunas numéricas com `className="num"` |
-| `Tabs` | abas com setas, Home e End |
-| `Modal` / `ConfirmDialog` (`shared/components/Modal.tsx`) | sobre `<dialog>`: foco preso, Esc, foco devolvido a quem abriu |
-| `ToastProvider` / `useToast` | avisos não bloqueantes (`aria-live`) |
-| `Skeleton`, `EmptyState`, `ErrorState` | carregamento, vazio e erro com "Tentar novamente" |
-
-`useFeedbackMutation` (`shared/components/useFeedbackMutation.ts`) é a forma padrão de chamar a API a partir de uma ação: liga o estado do botão, o aviso de sucesso/erro e a invalidação das consultas.
-
-## Adicionar um componente
-
-1. Criar `shared/ui/Nome.tsx` e `Nome.css` (todo o CSS dentro de `@layer components { … }`, só com tokens semânticos).
-2. Cobrir os estados (padrão, foco, desabilitado, carregando, erro) e escrever o teste em `ui.test.tsx` consultando por papel e nome.
-3. Exportar em `shared/ui/index.ts`.
+- **Sem CSS próprio.** Cores, fontes, raios e espaçamentos vêm dos componentes (`SpaceBetween`, `Grid`, `ColumnLayout`, `Box`…) e dos tokens de `@cloudscape-design/design-tokens`. Não há arquivos `.css` no projeto. As únicas exceções, usando só tokens, estão em `features/logs/components/logStyles.ts` (linhas de log) e `features/console/components/consoleStyles.ts` (terminal do console), porque o Cloudscape não tem componente para isso.
+- **Tema e densidade**: `applyMode` / `applyDensity` do `global-styles`. A escolha fica em `localStorage` (`rm:theme`, `rm:density`) e o script do `index.html` aplica as classes antes da primeira pintura. Lógica em `src/shared/lib/theme.ts` e `density.ts`. Ambos aparecem no menu do usuário da barra superior.
+- **Contraste**: é responsabilidade do Cloudscape. O antigo `contrast.test.ts` (que lia `tokens.css`) foi removido junto com os tokens próprios; não há mais cores definidas no projeto para validar.
+- **Estado nunca só por cor**: `ServiceStatus` e `StatusIndicator` combinam ícone, texto e cor.
+- **Uma ação primária por página.** Ações destrutivas ficam no menu "Ações" ou em botão normal e sempre pedem confirmação (`ConfirmDialog`).
+- **Listas** seguem o padrão do console: `Table` num contêiner com cabeçalho (contador e ações), `TextFilter`, `Pagination` e seleção (`useTableCollection`). **Detalhes** usam `Header` + `Tabs` + `KeyValuePairs`. **Formulários** usam `Form` + `FormField`.
+- **Estados**: carregando, vazio e erro vêm de `shared/components/States` (`Skeleton`, `EmptyState`, `ErrorState`).
+- **i18n**: textos dos catálogos `pt-BR`/`en`; os textos internos do Cloudscape vêm do `I18nProvider` (`CloudscapeI18n`) e os `i18nStrings` do namespace `cs`.
+- **Notificações**: `useNotify()` (ou `useFeedbackMutation`) mostra sucesso (some sozinho) e erro (fica até ser dispensado) na faixa do topo.
 
 ## Atalhos
 
-`Ctrl+K` abre a paleta de comandos (telas, console, tema, modo CLI); `Ctrl+`` abre o painel do console. Na página do console e no modo CLI, `Ctrl+K` apenas leva o foco à linha de comando.
+`Ctrl+K` leva o foco à busca da barra superior (telas, painel do console, modo CLI); `Ctrl+`` abre o painel do console. Na página do console e no modo CLI, `Ctrl+K` apenas leva o foco à linha de comando.
+
+## Testes
+
+`renderWithProviders` (`src/test/utils.tsx`) monta cliente de consultas, i18n do Cloudscape, notificações e roteador. Os componentes do Cloudscape não aceitam atributos em `<tr>`: os testes usam `rowOf(elemento)` e `chooseOption(rótulo, opção)` para tabelas e seletores. Em jsdom a barra superior recolhe seus itens, então os testes usam `hidden: true` ao buscar a busca e o menu do usuário.

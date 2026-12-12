@@ -2,24 +2,40 @@
 // Nada é enviado ao backend para execução antes da confirmação explícita, exceto em
 // ações individuais (`confirm = false`), que seguem o mesmo plano sem o passo extra.
 
+import Alert from '@cloudscape-design/components/alert'
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Header from '@cloudscape-design/components/header'
+import SpaceBetween from '@cloudscape-design/components/space-between'
+import StatusIndicator, { type StatusIndicatorProps } from '@cloudscape-design/components/status-indicator'
+import Table from '@cloudscape-design/components/table'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ApiError, api } from '@/shared/api/client'
-import type { OperationItem, Plan, PlanEntry, PowerKind, PowerTarget } from '@/shared/api/types'
+import type { ItemResult, OperationItem, Plan, PlanEntry, PowerKind, PowerTarget } from '@/shared/api/types'
 import { currentLanguage } from '@/shared/i18n'
 import { KIND_LABEL, RESULT_LABEL, STATUS_LABEL, formatDuration } from '@/shared/lib/format'
 import { Modal } from '@/shared/components/Modal/Modal'
-import { StateChip } from '@/shared/components/StateChip/StateChip'
-import { Button } from '@/shared/ui/Button/Button'
-import { ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
-import { Table } from '@/shared/ui/Table/Table'
+import { ServiceStatus } from '@/shared/components/ServiceStatus/ServiceStatus'
+import { ErrorState, Skeleton } from '@/shared/components/States/States'
 
 function groupBy<T>(items: T[], key: (t: T) => string): [string, T[]][] {
   const map = new Map<string, T[]>()
   for (const item of items) map.set(key(item), [...(map.get(key(item)) ?? []), item])
   return [...map.entries()]
+}
+
+const RESULT_TYPE: Record<ItemResult, StatusIndicatorProps.Type> = {
+  pending: 'pending',
+  running: 'in-progress',
+  verifying: 'in-progress',
+  succeeded: 'success',
+  failed: 'error',
+  skipped: 'stopped',
+  timed_out: 'warning',
+  interrupted: 'warning',
 }
 
 function PlanView({ plan }: { plan: Plan }) {
@@ -28,87 +44,87 @@ function PlanView({ plan }: { plan: Plan }) {
   const actionable = plan.entries.filter((e) => e.action !== 'will_skip')
   const skipped = plan.entries.length - actionable.length
   return (
-    <>
-      <p>
+    <SpaceBetween size="m">
+      <Box>
         <strong>{actionable.length}</strong> {t('flow.affected', { count: actionable.length })}
         {skipped > 0 && <>, {t('flow.skipped', { count: skipped })}</>}.{' '}
-        <span className="subtle">
+        <Box variant="span" color="text-body-secondary">
           {t(plan.kind === 'stop' ? 'flow.calls_stop' : 'flow.calls_start', {
             count: plan.estimate.mutations,
             time: new Date(plan.expires_at).toLocaleTimeString(currentLanguage()),
           })}
-        </span>
-      </p>
+        </Box>
+      </Box>
       {groupBy(plan.entries, (e) => e.project_name).map(([project, entries]) => (
-        <div key={project}>
-          <div className="group-title">{project}</div>
-          <div className="card">
-            <Table label={t('flow.plan', { project })}>
-              <thead>
-                <tr>
-                  <th>{t('flow.service')}</th>
-                  <th>{t('flow.environment')}</th>
-                  <th>{t('flow.currentState')}</th>
-                  <th>{t('flow.plannedAction')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((e) => (
-                  <tr key={e.instance_id} data-testid="plan-entry">
-                    <td>{e.service_name}</td>
-                    <td>{e.environment_name}</td>
-                    <td>
-                      <StateChip state={e.current_state} />
-                    </td>
-                    <td>
-                      {e.action === 'will_skip' ? (
-                        <span className={e.fails ? 'result result-failed' : 'muted'}>
-                          {e.fails ? t('flow.willFail') : actionLabel(e.action)}: {e.reason}
-                        </span>
-                      ) : (
-                        <strong>
-                          {actionLabel(e.action)}
-                          {e.action === 'will_stop' && e.deployments > 1 && ` ${t('flow.deployments', { count: e.deployments })}`}
-                        </strong>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-        </div>
+        <Table
+          key={project}
+          variant="embedded"
+          ariaLabels={{ tableLabel: t('flow.plan', { project }) }}
+          header={<Header variant="h3">{project}</Header>}
+          items={entries}
+          trackBy="instance_id"
+          columnDefinitions={[
+            { id: 'service', header: t('flow.service'), cell: (e) => e.service_name },
+            { id: 'environment', header: t('flow.environment'), cell: (e) => e.environment_name },
+            { id: 'state', header: t('flow.currentState'), cell: (e) => <ServiceStatus state={e.current_state} /> },
+            {
+              id: 'action',
+              header: t('flow.plannedAction'),
+              cell: (e) =>
+                e.action === 'will_skip' ? (
+                  <StatusIndicator type={e.fails ? 'error' : 'stopped'}>
+                    {e.fails ? t('flow.willFail') : actionLabel(e.action)}: {e.reason}
+                  </StatusIndicator>
+                ) : (
+                  <strong>
+                    {actionLabel(e.action)}
+                    {e.action === 'will_stop' && e.deployments > 1 && ` ${t('flow.deployments', { count: e.deployments })}`}
+                  </strong>
+                ),
+            },
+          ]}
+        />
       ))}
-    </>
+    </SpaceBetween>
   )
 }
 
-/** Andamento por serviço, em linha do tempo: cada item mostra resultado, estado final e duração. */
+/** Andamento por serviço: cada item mostra resultado, estado final e duração. */
 export function Progress({ items }: { items: OperationItem[] }) {
   const { t } = useTranslation()
   return (
-    <>
+    <SpaceBetween size="m">
       {groupBy(items, (i) => i.label.project_name).map(([project, rows]) => (
-        <div key={project}>
-          <div className="group-title">{project}</div>
-          <ol className="timeline" aria-label={t('flow.progress', { project })}>
-            {rows.map((i) => (
-              <li key={i.id} className={`timeline-item timeline-${i.result}`} data-testid="progress-item">
-                <div className="timeline-head">
-                  <span className="mono">{i.label.service_name}</span>
-                  <span className="subtle">{i.label.environment_name}</span>
-                  <span className="spacer" />
-                  {i.final_state && <StateChip state={i.final_state} />}
-                  <span className="subtle mono">{formatDuration(i.duration_ms)}</span>
-                </div>
-                <span className={`result result-${i.result}`}>{RESULT_LABEL[i.result]}</span>
-                {i.error_message && <div className="subtle">{i.error_message}</div>}
-              </li>
-            ))}
-          </ol>
-        </div>
+        <Table
+          key={project}
+          variant="embedded"
+          ariaLabels={{ tableLabel: t('flow.progress', { project }) }}
+          header={<Header variant="h3">{project}</Header>}
+          items={rows}
+          trackBy="id"
+          columnDefinitions={[
+            { id: 'service', header: t('flow.service'), cell: (i) => <Box variant="code">{i.label.service_name}</Box> },
+            { id: 'environment', header: t('flow.environment'), cell: (i) => i.label.environment_name },
+            {
+              id: 'result',
+              header: t('flow.result'),
+              cell: (i) => (
+                <SpaceBetween size="xxs">
+                  <StatusIndicator type={RESULT_TYPE[i.result]}>{RESULT_LABEL[i.result]}</StatusIndicator>
+                  {i.error_message && (
+                    <Box variant="small" color="text-body-secondary">
+                      {i.error_message}
+                    </Box>
+                  )}
+                </SpaceBetween>
+              ),
+            },
+            { id: 'final', header: t('flow.currentState'), cell: (i) => (i.final_state ? <ServiceStatus state={i.final_state} /> : '—') },
+            { id: 'duration', header: t('flow.duration'), cell: (i) => formatDuration(i.duration_ms) },
+          ]}
+        />
       ))}
-    </>
+    </SpaceBetween>
   )
 }
 
@@ -179,14 +195,11 @@ export function OperationFlow({
   if (!operationId) {
     footer = (
       <>
-        <Button onClick={onClose}>{t('ui.cancel')}</Button>
+        <Button variant="link" onClick={onClose}>
+          {t('ui.cancel')}
+        </Button>
         {plan && confirm && (
-          <Button
-            variant={kind === 'stop' ? 'danger' : 'primary'}
-            onClick={() => execute(plan)}
-            loading={busy}
-            disabled={actionable === 0}
-          >
+          <Button variant="primary" onClick={() => execute(plan)} loading={busy} disabled={actionable === 0}>
             {t('flow.confirm', { kind: KIND_LABEL[kind].toLowerCase(), count: actionable })}
           </Button>
         )}
@@ -194,28 +207,32 @@ export function OperationFlow({
     )
   } else {
     footer = (
-      <Button onClick={onClose}>{done ? t('ui.close') : t('flow.closeBackground')}</Button>
+      <Button variant="primary" onClick={onClose}>{done ? t('ui.close') : t('flow.closeBackground')}</Button>
     )
   }
 
   const op = progress.data?.operation
   return (
-    <Modal title={title} onClose={onClose} footer={footer}>
-      <ErrorState error={error} />
-      {!plan && !error && <Skeleton lines={3} label={t('flow.reading')} />}
-      {plan && !operationId && <PlanView plan={plan} />}
-      {plan && !operationId && actionable === 0 && (
-        <div className="alert alert-info">{t('flow.nothingToDo')}</div>
-      )}
-      {operationId && (
-        <>
-          <div className="row">
-            <strong>{op ? STATUS_LABEL[op.status] : t('flow.starting')}</strong>
-            {op && !done && <span className="subtle">{t('flow.refreshing')}</span>}
-          </div>
-          {progress.data && <Progress items={progress.data.items} />}
-        </>
-      )}
+    <Modal title={title} onClose={onClose} footer={footer} size="large">
+      <SpaceBetween size="m">
+        <ErrorState error={error} />
+        {!plan && !error && <Skeleton label={t('flow.reading')} />}
+        {plan && !operationId && <PlanView plan={plan} />}
+        {plan && !operationId && actionable === 0 && <Alert type="info">{t('flow.nothingToDo')}</Alert>}
+        {operationId && (
+          <>
+            <Box>
+              <strong>{op ? STATUS_LABEL[op.status] : t('flow.starting')}</strong>{' '}
+              {op && !done && (
+                <Box variant="span" color="text-body-secondary">
+                  {t('flow.refreshing')}
+                </Box>
+              )}
+            </Box>
+            {progress.data && <Progress items={progress.data.items} />}
+          </>
+        )}
+      </SpaceBetween>
     </Modal>
   )
 }
@@ -233,7 +250,8 @@ export function OperationResult({ operationId, onClose }: { operationId: string;
     <Modal
       title={op ? `${KIND_LABEL[op.kind]} — ${STATUS_LABEL[op.status]}` : t('flow.operation')}
       onClose={onClose}
-      footer={<Button onClick={onClose}>{t('ui.close')}</Button>}
+      footer={<Button variant="primary" onClick={onClose}>{t('ui.close')}</Button>}
+      size="large"
     >
       <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
       {detail.data && <Progress items={detail.data.items} />}

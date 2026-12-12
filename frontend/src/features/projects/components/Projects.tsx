@@ -1,17 +1,32 @@
+import Alert from '@cloudscape-design/components/alert'
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import ButtonDropdown from '@cloudscape-design/components/button-dropdown'
+import Checkbox from '@cloudscape-design/components/checkbox'
+import ContentLayout from '@cloudscape-design/components/content-layout'
+import Form from '@cloudscape-design/components/form'
+import FormField from '@cloudscape-design/components/form-field'
+import Header from '@cloudscape-design/components/header'
+import Input from '@cloudscape-design/components/input'
+import Pagination from '@cloudscape-design/components/pagination'
+import SpaceBetween from '@cloudscape-design/components/space-between'
+import StatusIndicator from '@cloudscape-design/components/status-indicator'
+import Table from '@cloudscape-design/components/table'
+import TextFilter from '@cloudscape-design/components/text-filter'
 import { useQuery } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { useNavigate } from 'react-router'
 
 import { api, isUuid } from '@/shared/api/client'
-import type { ProjectImportReport } from '@/shared/api/types'
+import type { Project, ProjectImportReport } from '@/shared/api/types'
 import { Modal } from '@/shared/components/Modal/Modal'
-import { Button } from '@/shared/ui/Button/Button'
-import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
-import { Field, Input } from '@/shared/ui/Field/Field'
-import { ProjectDomains } from '@/shared/ui/ProjectDomains/ProjectDomains'
-import { Table } from '@/shared/ui/Table/Table'
+import { ProjectDomains } from '@/shared/components/ProjectDomains/ProjectDomains'
+import { RouterLink } from '@/shared/components/RouterLink/RouterLink'
+import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
+import { useCloudscapeStrings } from '@/shared/i18n/CloudscapeI18n'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
+import { useTableCollection } from '@/shared/hooks/useTableCollection'
 import { SYNC_LABEL, relativeTime } from '@/shared/lib/format'
 import { useSession } from '@/features/auth/lib/session'
 
@@ -37,31 +52,30 @@ export function RegisterProjectForm({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form className="stack" onSubmit={submit} aria-label={t('register.label')}>
-      <Field
-        label={t('register.id')}
-        error={touched && (invalid || !id.trim()) ? t('register.idError') : undefined}
+    <form onSubmit={submit} aria-label={t('register.label')}>
+      <Form
+        actions={
+          <Button variant="primary" formAction="submit" loading={create.isPending}>
+            {create.isPending ? t('register.validating') : t('register.submit')}
+          </Button>
+        }
       >
-        {(p) => (
-          <Input
-            {...p}
-            className="mono"
-            value={id}
-            onChange={(e) => setId(e.target.value)}
-            onBlur={() => setTouched(true)}
-            placeholder="00000000-0000-0000-0000-000000000000"
-          />
-        )}
-      </Field>
-      <Field label={t('register.name')} hint={t('register.nameHint')}>
-        {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} />}
-      </Field>
-      <ErrorState error={create.error} />
-      <div className="row">
-        <Button variant="primary" type="submit" loading={create.isPending}>
-          {create.isPending ? t('register.validating') : t('register.submit')}
-        </Button>
-      </div>
+        <SpaceBetween size="m">
+          <FormField label={t('register.id')} errorText={touched && (invalid || !id.trim()) ? t('register.idError') : undefined}>
+            <Input
+              value={id}
+              onChange={(e) => setId(e.detail.value)}
+              onBlur={() => setTouched(true)}
+              placeholder="00000000-0000-0000-0000-000000000000"
+              invalid={touched && (invalid || !id.trim())}
+            />
+          </FormField>
+          <FormField label={t('register.name')} description={t('register.nameHint')}>
+            <Input value={name} onChange={(e) => setName(e.detail.value)} />
+          </FormField>
+          <ErrorState error={create.error} />
+        </SpaceBetween>
+      </Form>
     </form>
   )
 }
@@ -86,90 +100,98 @@ function DiscoverProjects({ onClose }: { onClose: () => void }) {
     <Modal
       title={t('discover.title')}
       onClose={onClose}
+      size="large"
       footer={
         <>
-          <Button onClick={onClose}>{t('ui.close', { ns: 'common' })}</Button>
+          <Button variant="link" onClick={onClose}>
+            {t('ui.close', { ns: 'common' })}
+          </Button>
           <Button variant="primary" disabled={selected.length === 0} loading={importMany.isPending} onClick={() => importMany.mutate()}>
             {t('discover.import', { count: selected.length || '' })}
           </Button>
         </>
       }
     >
-      <ErrorState error={discovery.error} onRetry={() => void discovery.refetch()} />
-      {report && (
-        <div className="alert alert-success" role="status">
-          {t('discover.reportImported', { count: report.imported.length })}
-          {report.already_managed.length > 0 && t('discover.reportAlready', { count: report.already_managed.length })}
-          {report.failed.length > 0 && t('discover.reportFailed', { count: report.failed.length, reasons: report.failed.map((f) => f.reason).join('; ') })}.
-        </div>
-      )}
-      {discovery.isPending && <Skeleton lines={4} label={t('discover.querying')} />}
-      {discovery.data?.workspaces.map((group) => (
-        <div key={group.workspace?.id ?? 'sem-workspace'}>
-          <div className="group-title">{group.workspace?.name ?? t('discover.noWorkspace')}</div>
-          {group.projects.length === 0 ? (
-            <p className="subtle">{t('discover.noProjects')}</p>
-          ) : (
-            <ul className="check-list">
-              {group.projects.map(({ project, managed }) => (
-                <li key={project.id}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      disabled={managed}
-                      checked={managed || selected.includes(project.id)}
-                      onChange={() => toggle(project.id)}
-                    />
-                    <span>{project.name}</span>
-                    <span className="subtle mono">{project.id.slice(0, 8)}</span>
-                  </label>
-                  {managed && <span className="subtle">{t('discover.managed')}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ))}
+      <SpaceBetween size="m">
+        <ErrorState error={discovery.error} onRetry={() => void discovery.refetch()} />
+        {report && (
+          <Alert type="success">
+            <span role="status">
+              {t('discover.reportImported', { count: report.imported.length })}
+              {report.already_managed.length > 0 && t('discover.reportAlready', { count: report.already_managed.length })}
+              {report.failed.length > 0 && t('discover.reportFailed', { count: report.failed.length, reasons: report.failed.map((f) => f.reason).join('; ') })}.
+            </span>
+          </Alert>
+        )}
+        {discovery.isPending && <Skeleton label={t('discover.querying')} />}
+        {discovery.data?.workspaces.map((group) => (
+          <SpaceBetween size="xs" key={group.workspace?.id ?? 'sem-workspace'}>
+            <Header variant="h3">{group.workspace?.name ?? t('discover.noWorkspace')}</Header>
+            {group.projects.length === 0 ? (
+              <Box color="text-body-secondary">{t('discover.noProjects')}</Box>
+            ) : (
+              group.projects.map(({ project, managed }) => (
+                <Checkbox
+                  key={project.id}
+                  disabled={managed}
+                  checked={managed || selected.includes(project.id)}
+                  onChange={() => toggle(project.id)}
+                  description={managed ? t('discover.managed') : undefined}
+                >
+                  {project.name} <Box variant="code">{project.id.slice(0, 8)}</Box>
+                </Checkbox>
+              ))
+            )}
+          </SpaceBetween>
+        ))}
+      </SpaceBetween>
     </Modal>
   )
 }
 
 export function Projects() {
   const { t } = useTranslation('projects')
+  const strings = useCloudscapeStrings()
+  const navigate = useNavigate()
   const canManage = useSession().can('admin')
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard })
   const domains = new Map(dashboard.data?.projects.map((c) => [c.project.id, c.custom_domains]))
   const [mode, setMode] = useState<'discover' | 'manual' | null>(null)
-  const [filter, setFilter] = useState('')
   const all = projects.data?.projects ?? []
-  const q = filter.trim().toLowerCase()
-  const shown = q ? all.filter((p) => (p.display_name ?? p.name).toLowerCase().includes(q)) : all
+  const nameOf = (p: Project) => p.display_name ?? p.name
+  const { items, actions, filteredItemsCount, collectionProps, filterProps, paginationProps } = useTableCollection('projects', all, {
+    filtering: { filteringFunction: (p, text) => nameOf(p).toLowerCase().includes(text.trim().toLowerCase()) },
+    selection: {},
+    sorting: { defaultState: { sortingColumn: { sortingField: 'name' } } },
+  })
+  const selected = collectionProps.selectedItems?.[0]
 
   return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1>{t('list.title')}</h1>
-          <p className="muted">{t('list.subtitle')}</p>
-        </div>
-        {canManage && (
-          <div className="row">
-            <Button onClick={() => setMode('manual')}>{t('list.registerById')}</Button>
-            <Button variant="primary" onClick={() => setMode('discover')}>
-              {t('list.importAccount')}
-            </Button>
-          </div>
-        )}
-      </div>
-      <ErrorState error={projects.error} onRetry={() => void projects.refetch()} retrying={projects.isFetching} />
-      {projects.isPending && (
-        <div className="card">
-          <Skeleton lines={4} label={t('list.loading')} />
-        </div>
-      )}
-      {projects.data && all.length === 0 && (
-        <div className="card">
+    <ContentLayout
+      header={
+        <Header
+          variant="h1"
+          description={t('list.subtitle')}
+          actions={
+            canManage ? (
+              <SpaceBetween direction="horizontal" size="xs">
+                <Button onClick={() => setMode('manual')}>{t('list.registerById')}</Button>
+                <Button variant="primary" onClick={() => setMode('discover')}>
+                  {t('list.importAccount')}
+                </Button>
+              </SpaceBetween>
+            ) : undefined
+          }
+        >
+          {t('list.title')}
+        </Header>
+      }
+    >
+      <SpaceBetween size="m">
+        <ErrorState error={projects.error} onRetry={() => void projects.refetch()} retrying={projects.isFetching} />
+        {projects.isPending && <Skeleton label={t('list.loading')} />}
+        {projects.data && all.length === 0 && (
           <EmptyState
             title={t('list.emptyTitle')}
             action={
@@ -182,59 +204,97 @@ export function Projects() {
           >
             {canManage ? t('list.emptyAdmin') : t('list.emptyViewer')}
           </EmptyState>
-        </div>
-      )}
-      {all.length > 0 && (
-        <div className="toolbar" role="search" style={{ marginBottom: 'var(--space-3)' }}>
-          <Input type="search" aria-label={t('list.search')} placeholder={t('list.searchPlaceholder')} value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <span className="toolbar-count" aria-live="polite">
-            {t('list.count', { count: shown.length })}
-          </span>
-        </div>
-      )}
-      {all.length > 0 && (
-        <div className="card">
-          {shown.length === 0 ? (
-            <EmptyState title={t('list.noneTitle')} action={<Button onClick={() => setFilter('')}>{t('list.clearSearch')}</Button>}>
-              {t('list.noneBody')}
-            </EmptyState>
-          ) : (
-            <Table label={t('list.table')}>
-              <thead>
-                <tr>
-                  <th>{t('list.project')}</th>
-                  <th>{t('list.railwayId')}</th>
-                  <th>{t('list.sync')}</th>
-                  <th>{t('list.registered')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((p) => (
-                  <tr key={p.id}>
-                    <td>
-                      <Link to={`/projects/${p.id}`}>{p.display_name ?? p.name}</Link>
-                      <ProjectDomains domains={domains.get(p.id)} />
-                      {p.description && <div className="subtle">{p.description}</div>}
-                    </td>
-                    <td className="mono">{p.railway_project_id}</td>
-                    <td>
-                      <span className={p.sync_status === 'ok' ? '' : 'result result-failed'}>{SYNC_LABEL[p.sync_status]}</span>
-                      <div className="subtle">{relativeTime(p.last_synced_at)}</div>
-                    </td>
-                    <td>{relativeTime(p.created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </div>
-      )}
+        )}
+        {all.length > 0 && (
+          <Table
+            {...collectionProps}
+            variant="container"
+            ariaLabels={{
+              tableLabel: t('list.table'),
+              selectionGroupLabel: t('list.selectAria'),
+              itemSelectionLabel: (_, item) => t('list.selectRow', { name: nameOf(item) }),
+              allItemsSelectionLabel: () => t('list.selectAria'),
+            }}
+            selectionType="single"
+            trackBy="id"
+            items={items}
+            header={
+              <Header
+                variant="h2"
+                counter={`(${all.length})`}
+                actions={
+                  <ButtonDropdown
+                    disabled={!selected}
+                    items={[{ id: 'open', text: t('list.open') }]}
+                    onItemClick={(e) => {
+                      if (e.detail.id === 'open' && selected) navigate(`/projects/${selected.id}`)
+                    }}
+                  >
+                    {t('list.actions')}
+                  </ButtonDropdown>
+                }
+              >
+                {t('list.title')}
+              </Header>
+            }
+            filter={
+              <TextFilter
+                {...filterProps}
+                {...strings.textFilter}
+                filteringAriaLabel={t('list.search')}
+                filteringPlaceholder={t('list.searchPlaceholder')}
+                countText={t('list.count', { count: filteredItemsCount ?? 0 })}
+              />
+            }
+            pagination={<Pagination {...paginationProps} />}
+            empty={
+              <EmptyState title={t('list.noneTitle')} action={<Button onClick={() => actions.setFiltering('')}>{t('list.clearSearch')}</Button>}>
+                {t('list.noneBody')}
+              </EmptyState>
+            }
+            columnDefinitions={[
+              {
+                id: 'name',
+                header: t('list.project'),
+                sortingField: 'name',
+                cell: (p) => (
+                  <SpaceBetween size="xxs">
+                    <RouterLink to={`/projects/${p.id}`}>{nameOf(p)}</RouterLink>
+                    <ProjectDomains domains={domains.get(p.id)} />
+                    {p.description && (
+                      <Box variant="small" color="text-body-secondary">
+                        {p.description}
+                      </Box>
+                    )}
+                  </SpaceBetween>
+                ),
+              },
+              { id: 'railway', header: t('list.railwayId'), cell: (p) => <Box variant="code">{p.railway_project_id}</Box> },
+              {
+                id: 'sync',
+                header: t('list.sync'),
+                cell: (p) => (
+                  <SpaceBetween size="xxs">
+                    <StatusIndicator type={p.sync_status === 'ok' ? 'success' : p.sync_status === 'never' ? 'pending' : 'error'}>
+                      {SYNC_LABEL[p.sync_status]}
+                    </StatusIndicator>
+                    <Box variant="small" color="text-body-secondary">
+                      {relativeTime(p.last_synced_at)}
+                    </Box>
+                  </SpaceBetween>
+                ),
+              },
+              { id: 'created', header: t('list.registered'), cell: (p) => relativeTime(p.created_at) },
+            ]}
+          />
+        )}
+      </SpaceBetween>
       {mode === 'discover' && <DiscoverProjects onClose={() => setMode(null)} />}
       {mode === 'manual' && (
         <Modal title={t('register.label')} onClose={() => setMode(null)}>
           <RegisterProjectForm onDone={() => setMode(null)} />
         </Modal>
       )}
-    </>
+    </ContentLayout>
   )
 }

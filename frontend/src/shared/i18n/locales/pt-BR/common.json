@@ -158,6 +158,8 @@
     "nothingToDo": "Nada a fazer: todos os serviços foram ignorados.",
     "starting": "Iniciando…",
     "refreshing": "atualiza a cada poucos segundos",
-    "operation": "Operação"
+    "operation": "Operação",
+    "result": "Resultado",
+    "duration": "Duração"
   }
 }

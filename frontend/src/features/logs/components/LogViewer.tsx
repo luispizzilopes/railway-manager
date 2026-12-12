@@ -1,15 +1,21 @@
+import Alert from '@cloudscape-design/components/alert'
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Checkbox from '@cloudscape-design/components/checkbox'
+import FormField from '@cloudscape-design/components/form-field'
+import Input from '@cloudscape-design/components/input'
+import SpaceBetween from '@cloudscape-design/components/space-between'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 
 import { ApiError } from '@/shared/api/client'
 import type { LogLine, LogSeverity } from '@/shared/api/types'
 import { i18n } from '@/shared/i18n'
 import { errorMessage } from '@/shared/i18n/errors'
-import { Button } from '@/shared/ui/Button/Button'
-import { Checkbox, Field, Input } from '@/shared/ui/Field/Field'
-import { EmptyState, ErrorState, Skeleton } from '@/shared/ui/Feedback/Feedback'
-import { useToast } from '@/shared/ui/Toast/Toast'
+import { RouterLink } from '@/shared/components/RouterLink/RouterLink'
+import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
+import { useNotify } from '@/shared/notifications/Notifications'
+import { logBox, logList, logMessage, logRow, logSeverityStyle, logTime } from '@/features/logs/components/logStyles'
 import { formatTime, stripAnsi, toText } from '@/features/logs/lib/utils'
 
 /** Rótulo da severidade no idioma ativo. */
@@ -49,24 +55,27 @@ function countMatches(lines: LogLine[], query: string): number {
   return total
 }
 
-function Row({ line, query }: { line: LogLine; query: string }) {
+function Row({ line, query, wrap }: { line: LogLine; query: string; wrap: boolean }) {
   const { t } = useTranslation('logs')
   const [expanded, setExpanded] = useState(false)
   const message = stripAnsi(line.message)
   const long = message.length > LONG_LINE
   const shown = long && !expanded ? message.slice(0, LONG_LINE) : message
   return (
-    <li className={`log-row${line.severity ? ` log-${line.severity}` : ''}`}>
-      <time className="log-time" dateTime={line.timestamp} title={line.timestamp}>
+    <li style={logRow}>
+      <time style={logTime} dateTime={line.timestamp} title={line.timestamp}>
         {formatTime(line.timestamp)}
       </time>
-      <span className="log-sev">{line.severity ? severityLabel(line.severity) : '—'}</span>
-      <span className="log-msg">
+      <span style={logSeverityStyle(line.severity)}>{line.severity ? severityLabel(line.severity) : '—'}</span>
+      <span style={logMessage(wrap)}>
         {highlight(shown, query)}
         {long && (
-          <button type="button" className="log-more" onClick={() => setExpanded(!expanded)}>
-            {expanded ? t('viewer.seeLess') : t('viewer.seeMore')}
-          </button>
+          <>
+            {' '}
+            <Button variant="inline-link" onClick={() => setExpanded(!expanded)}>
+              {expanded ? t('viewer.seeLess') : t('viewer.seeMore')}
+            </Button>
+          </>
         )}
       </span>
     </li>
@@ -78,12 +87,9 @@ function Failure({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const { t } = useTranslation('logs')
   if (error instanceof ApiError && CREDENTIAL_CODES.has(error.code)) {
     return (
-      <div className="alert alert-danger" role="alert">
-        <span className="alert-text">{t('viewer.credential', { message: errorMessage(error) })}</span>
-        <Link className="btn btn-sm" to="/settings">
-          {t('viewer.goSettings')}
-        </Link>
-      </div>
+      <Alert type="error" action={<RouterLink to="/settings">{t('viewer.goSettings')}</RouterLink>}>
+        <span role="alert">{t('viewer.credential', { message: errorMessage(error) })}</span>
+      </Alert>
     )
   }
   if (error instanceof ApiError && (error.code === 'railway_unavailable' || error.status === 503)) {
@@ -110,7 +116,7 @@ export interface LogViewerProps {
 
 export function LogViewer({ lines, loading, error, notice, truncated, noDeployment, fileName = 'logs', onRetry, toolbar }: LogViewerProps) {
   const { t } = useTranslation('logs')
-  const toast = useToast()
+  const toast = useNotify()
   const [wrap, setWrap] = useState(true)
   const [query, setQuery] = useState('')
   const [atEnd, setAtEnd] = useState(true)
@@ -166,17 +172,17 @@ export function LogViewer({ lines, loading, error, notice, truncated, noDeployme
   if (error && lines.length === 0) {
     body = <Failure error={error} onRetry={onRetry} />
   } else if (loading && lines.length === 0) {
-    body = <Skeleton lines={6} label={t('viewer.loading')} />
+    body = <Skeleton label={t('viewer.loading')} />
   } else if (noDeployment) {
     body = <EmptyState title={t('viewer.noDeployTitle')}>{t('viewer.noDeployBody')}</EmptyState>
   } else if (lines.length === 0) {
     body = <EmptyState title={t('viewer.noLogsTitle')}>{t('viewer.noLogsBody')}</EmptyState>
   } else {
     body = (
-      <div className="log-box" ref={box} onScroll={onScroll} role="log" aria-label={t('viewer.logLabel')} tabIndex={0}>
-        <ol className={`log-list${wrap ? ' log-wrap' : ''}`}>
+      <div style={logBox} ref={box} onScroll={onScroll} role="log" aria-label={t('viewer.logLabel')} tabIndex={0}>
+        <ol style={logList}>
           {lines.map((line, i) => (
-            <Row key={`${line.timestamp}-${i}`} line={line} query={query} />
+            <Row key={`${line.timestamp}-${i}`} line={line} query={query} wrap={wrap} />
           ))}
         </ol>
       </div>
@@ -184,38 +190,36 @@ export function LogViewer({ lines, loading, error, notice, truncated, noDeployme
   }
 
   return (
-    <div className="logviewer">
-      <div className="log-toolbar">
-        <Field label={t('viewer.searchLabel')} className="log-search">
-          {(p) => <Input {...p} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('viewer.searchPlaceholder')} />}
-        </Field>
-        <div className="log-actions">
-          <Checkbox label={t('viewer.wrap')} checked={wrap} onChange={(e) => setWrap(e.target.checked)} />
-          {toolbar}
-          <Button size="sm" onClick={() => void copy()} disabled={lines.length === 0}>
-            {t('viewer.copy')}
-          </Button>
-          <Button size="sm" onClick={download} disabled={lines.length === 0}>
-            {t('viewer.download')}
-          </Button>
-        </div>
-      </div>
-      <p className="log-meta subtle" aria-live="polite">
-        {t('viewer.lineCount', { count: lines.length })}
-        {query.trim() && t('viewer.matches', { count: matches })}
-        {truncated && t('viewer.truncated')}
-      </p>
+    <SpaceBetween size="s">
+      <SpaceBetween direction="horizontal" size="s" alignItems="end">
+        <FormField label={t('viewer.searchLabel')}>
+          <Input type="search" value={query} onChange={(e) => setQuery(e.detail.value)} placeholder={t('viewer.searchPlaceholder')} />
+        </FormField>
+        <Checkbox checked={wrap} onChange={(e) => setWrap(e.detail.checked)}>
+          {t('viewer.wrap')}
+        </Checkbox>
+        {toolbar}
+        <Button onClick={() => void copy()} disabled={lines.length === 0}>
+          {t('viewer.copy')}
+        </Button>
+        <Button onClick={download} disabled={lines.length === 0}>
+          {t('viewer.download')}
+        </Button>
+      </SpaceBetween>
+      <Box color="text-body-secondary" variant="small">
+        <span aria-live="polite">
+          {t('viewer.lineCount', { count: lines.length })}
+          {query.trim() && t('viewer.matches', { count: matches })}
+          {truncated && t('viewer.truncated')}
+        </span>
+      </Box>
       {notice && (
-        <div className="alert alert-warn" role="status">
-          <span className="alert-text">{notice}</span>
-        </div>
+        <Alert type="warning">
+          <span role="status">{notice}</span>
+        </Alert>
       )}
       {body}
-      {!atEnd && lines.length > 0 && (
-        <Button size="sm" className="log-jump" onClick={goToEnd}>
-          {t('viewer.jump')}
-        </Button>
-      )}
-    </div>
+      {!atEnd && lines.length > 0 && <Button onClick={goToEnd}>{t('viewer.jump')}</Button>}
+    </SpaceBetween>
   )
 }

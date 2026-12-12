@@ -94,5 +94,6 @@
     "cancel": "Cancel",
     "cancelled": "Action cancelled.",
     "hint": "One-off actions created by the console, for example <1>stop all --at 18:00</1>. See <1>help stop</1> in the console."
-  }
+  },
+  "actions": "Actions"
 }

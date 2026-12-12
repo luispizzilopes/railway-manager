@@ -1,12 +1,18 @@
+import Alert from '@cloudscape-design/components/alert'
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Container from '@cloudscape-design/components/container'
+import FormField from '@cloudscape-design/components/form-field'
+import Header from '@cloudscape-design/components/header'
+import Input from '@cloudscape-design/components/input'
+import SpaceBetween from '@cloudscape-design/components/space-between'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Brand } from '@/shared/components/Brand/Brand'
-import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher/LanguageSwitcher'
+import { AuthPage } from '@/features/auth/components/AuthPage'
 import { errorMessage } from '@/shared/i18n/errors'
 import { api } from '@/shared/api/client'
-import { Button } from '@/shared/ui/Button/Button'
-import { Field, Input } from '@/shared/ui/Field/Field'
+import { PRODUCT_NAME } from '@/shared/lib/brand'
 
 export function Login({ onLogin, onCli }: { onLogin: () => void; onCli?: () => void }) {
   const { t } = useTranslation('auth')
@@ -31,57 +37,35 @@ export function Login({ onLogin, onCli }: { onLogin: () => void; onCli?: () => v
   }
 
   return (
-    <div className="login">
-      <LanguageSwitcher className="login-lang" />
-      <form className="card" onSubmit={submit}>
-        <div className="login-head">
-          <Brand />
-          <h1>{t('login.title')}</h1>
-          <p className="muted">{t('login.subtitle')}</p>
-        </div>
-        <div className="stack">
-          <Field label={t('login.username')}>
-            {(p) => (
-              <Input
-                {...p}
-                type="text"
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoFocus
-                required
-              />
+    <AuthPage>
+      <form onSubmit={submit}>
+        <Container header={<Header variant="h1" description={t('login.subtitle')}>{t('login.title')}</Header>}>
+          <SpaceBetween size="l">
+            <Box variant="awsui-key-label">{PRODUCT_NAME}</Box>
+            <FormField label={t('login.username')}>
+              <Input value={username} autoComplete="username" spellcheck={false} autoFocus onChange={(e) => setUsername(e.detail.value)} />
+            </FormField>
+            <FormField label={t('login.password')}>
+              <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.detail.value)} />
+            </FormField>
+            {error && (
+              <Alert type="error">
+                <span role="alert">{error}</span>
+              </Alert>
             )}
-          </Field>
-          <Field label={t('login.password')}>
-            {(p) => (
-              <Input
-                {...p}
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            )}
-          </Field>
-          {error && (
-            <div className="alert alert-danger" role="alert">
-              {error}
-            </div>
-          )}
-          <Button variant="primary" type="submit" loading={busy} disabled={!username.trim() || !password}>
-            {t('login.submit')}
-          </Button>
-          {onCli && (
-            <Button variant="ghost" onClick={onCli}>
-              {t('login.toCli')}
-            </Button>
-          )}
-        </div>
+            <SpaceBetween size="xs">
+              <Button variant="primary" formAction="submit" loading={busy} disabled={!username.trim() || !password} fullWidth>
+                {t('login.submit')}
+              </Button>
+              {onCli && (
+                <Button formAction="none" onClick={onCli} fullWidth>
+                  {t('login.toCli')}
+                </Button>
+              )}
+            </SpaceBetween>
+          </SpaceBetween>
+        </Container>
       </form>
-    </div>
+    </AuthPage>
   )
 }

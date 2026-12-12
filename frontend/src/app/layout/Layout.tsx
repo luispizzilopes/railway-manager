@@ -1,177 +1,311 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import AppLayout from '@cloudscape-design/components/app-layout'
+import Autosuggest, { type AutosuggestProps } from '@cloudscape-design/components/autosuggest'
+import BreadcrumbGroup from '@cloudscape-design/components/breadcrumb-group'
+import SideNavigation, { type SideNavigationProps } from '@cloudscape-design/components/side-navigation'
+import SplitPanel from '@cloudscape-design/components/split-panel'
+import TopNavigation, { type TopNavigationProps } from '@cloudscape-design/components/top-navigation'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { Outlet, useLocation, useNavigate } from 'react-router'
 
-import { Brand } from '@/shared/components/Brand/Brand'
-import { CommandPalette, type PaletteItem } from '@/shared/components/CommandPalette/CommandPalette'
-import { Icon, type IconName } from '@/shared/components/Icon/Icon'
-import { ThemeToggle } from '@/shared/components/ThemeToggle/ThemeToggle'
-import { Button } from '@/shared/ui/Button/Button'
-import { Console } from '@/features/console/components/Console'
-import { ConsoleProvider, useConsole } from '@/features/console/context/ConsoleProvider'
+import { BreadcrumbTailProvider, useBreadcrumbTailLabel } from '@/app/layout/breadcrumbs'
 import type { Mode } from '@/features/auth/lib/mode'
 import { roleLabel, useSession } from '@/features/auth/lib/session'
+import { Console } from '@/features/console/components/Console'
+import { ConsoleProvider, useConsole } from '@/features/console/context/ConsoleProvider'
 import type { Role } from '@/shared/api/types'
+import { LANGUAGES, type Language, setLanguage, useLanguage } from '@/shared/i18n'
+import { useDensity } from '@/shared/lib/density'
 import { useTheme } from '@/shared/lib/theme'
+import { NotificationsBar } from '@/shared/notifications/Notifications'
+import { PRODUCT_NAME } from '@/shared/lib/brand'
 
 /** Chave do rótulo em `nav.*` no catálogo. */
 type NavKey = 'overview' | 'projects' | 'costs' | 'schedules' | 'secrets' | 'history' | 'logs' | 'console' | 'users' | 'settings'
 /** Grupo da tela na barra lateral (chave do título em `nav.groups.*`). */
 type NavGroup = 'operation' | 'monitoring' | 'admin'
 /** `minimum`: papel mínimo para a tela aparecer (o backend recusa os demais com 403). */
-type NavItem = { to: string; label: NavKey; icon: IconName; group: NavGroup; end?: boolean; minimum?: Role }
+type NavItem = { to: string; label: NavKey; group: NavGroup; end?: boolean; minimum?: Role }
 
 const GROUPS: NavGroup[] = ['operation', 'monitoring', 'admin']
 
 const NAV: NavItem[] = [
-  { to: '/', label: 'overview', icon: 'overview', group: 'operation', end: true },
-  { to: '/projects', label: 'projects', icon: 'projects', group: 'operation' },
-  { to: '/schedules', label: 'schedules', icon: 'schedules', group: 'operation' },
-  { to: '/console', label: 'console', icon: 'console', group: 'operation' },
-  { to: '/logs', label: 'logs', icon: 'logs', group: 'monitoring' },
-  { to: '/history', label: 'history', icon: 'history', group: 'monitoring' },
-  { to: '/costs', label: 'costs', icon: 'costs', group: 'monitoring' },
-  { to: '/secrets', label: 'secrets', icon: 'secrets', group: 'admin', minimum: 'admin' },
-  { to: '/users', label: 'users', icon: 'users', group: 'admin', minimum: 'master' },
-  { to: '/settings', label: 'settings', icon: 'settings', group: 'admin' },
+  { to: '/', label: 'overview', group: 'operation', end: true },
+  { to: '/projects', label: 'projects', group: 'operation' },
+  { to: '/schedules', label: 'schedules', group: 'operation' },
+  { to: '/console', label: 'console', group: 'operation' },
+  { to: '/logs', label: 'logs', group: 'monitoring' },
+  { to: '/history', label: 'history', group: 'monitoring' },
+  { to: '/costs', label: 'costs', group: 'monitoring' },
+  { to: '/secrets', label: 'secrets', group: 'admin', minimum: 'admin' },
+  { to: '/users', label: 'users', group: 'admin', minimum: 'master' },
+  { to: '/settings', label: 'settings', group: 'admin' },
 ]
 
-/** Grupos com ao menos uma tela visível, na ordem da barra. */
-function grouped(items: NavItem[]): { group: NavGroup; items: NavItem[] }[] {
-  return GROUPS.map((group) => ({ group, items: items.filter((i) => i.group === group) })).filter((g) => g.items.length > 0)
+function isActive(item: NavItem, pathname: string): boolean {
+  return item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`)
 }
 
-/** Telas que ficam na barra do celular; as demais vão para o menu "Mais". */
-const MOBILE_PRIMARY = ['/', '/projects', '/schedules', '/history']
-
-/** Navegação do celular: abas principais e um menu "Mais" com o restante. */
-function MobileNav({ items }: { items: NavItem[] }) {
+/** Navegação lateral: seções recolhíveis Operação / Acompanhamento / Administração. */
+function SideNav({ nav, pathname, onFollow }: { nav: NavItem[]; pathname: string; onFollow: (href: string) => void }) {
   const { t } = useTranslation()
-  const { pathname } = useLocation()
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  const primary = items.filter((i) => MOBILE_PRIMARY.includes(i.to))
-  const more = items.filter((i) => !MOBILE_PRIMARY.includes(i.to))
-  const moreActive = more.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`))
-
-  // Trocar de tela, tocar fora ou apertar Esc fecha o menu.
-  useEffect(() => setOpen(false), [pathname])
-  useEffect(() => {
-    if (!open) return
-    const outside = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [open])
-
+  const items = GROUPS.map((group) => ({ group, items: nav.filter((i) => i.group === group) }))
+    .filter((g) => g.items.length > 0)
+    .map(
+      ({ group, items: groupItems }): SideNavigationProps.Section => ({
+        type: 'section',
+        text: t(`nav.groups.${group}`),
+        defaultExpanded: true,
+        items: groupItems.map((i) => ({ type: 'link', text: t(`nav.${i.label}`), href: i.to })),
+      }),
+    )
+  const active = nav.filter((i) => isActive(i, pathname)).sort((a, b) => b.to.length - a.to.length)[0]
   return (
-    <nav className="nav" aria-label={t('nav.main')}>
-      {primary.map((item) => (
-        <NavLink key={item.to} to={item.to} end={item.end}>
-          <Icon name={item.icon} />
-          {t(`nav.${item.label}`)}
-        </NavLink>
-      ))}
-      <div className="nav-more" ref={ref}>
-        <button
-          type="button"
-          className={moreActive ? 'nav-more-btn active' : 'nav-more-btn'}
-          aria-expanded={open}
-          aria-haspopup="true"
-          onClick={() => setOpen((o) => !o)}
-        >
-          <Icon name="more" />
-          {t('nav.more')}
-        </button>
-        {open && (
-          <div className="nav-more-menu" aria-label={t('nav.moreScreens')}>
-            {grouped(more).map(({ group, items: groupItems }) => (
-              <div key={group} className="nav-more-group" role="group" aria-label={t(`nav.groups.${group}`)}>
-                <span className="nav-more-label">{t(`nav.groups.${group}`)}</span>
-                {groupItems.map((item) => (
-                  <NavLink key={item.to} to={item.to}>
-                    <Icon name={item.icon} />
-                    {t(`nav.${item.label}`)}
-                  </NavLink>
-                ))}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </nav>
+    <SideNavigation
+      activeHref={active?.to}
+      items={items}
+      onFollow={(e) => {
+        e.preventDefault()
+        onFollow(e.detail.href)
+      }}
+    />
   )
 }
 
-/** Painel do console aberto por atalho em qualquer tela (exceto na própria página). */
-function ConsolePanel() {
+/** Primeiro nível da trilha para a rota atual (ex.: `/projects/3` → Projetos). */
+function sectionOf(nav: NavItem[], pathname: string): NavItem | undefined {
+  return nav.filter((i) => !i.end && isActive(i, pathname)).sort((a, b) => b.to.length - a.to.length)[0]
+}
+
+function Crumbs({ nav, pathname, onFollow }: { nav: NavItem[]; pathname: string; onFollow: (href: string) => void }) {
   const { t } = useTranslation()
-  const { open, setOpen } = useConsole()
-  const { pathname } = useLocation()
-  if (!open || pathname === '/console') return null
+  const { t: cs } = useTranslation('cs')
+  const tail = useBreadcrumbTailLabel()
+  const section = sectionOf(nav, pathname)
+  const items = [{ text: cs('breadcrumbs.home'), href: '/' }]
+  if (section) {
+    const sectionText = t(`nav.${section.label}`)
+    items.push({ text: sectionText, href: section.to })
+    if (tail) items.push({ text: tail, href: pathname })
+  }
   return (
-    <section className="console-drawer" aria-label={t('nav.console')}>
-      <header className="console-drawer-head">
-        <strong>{t('nav.console')}</strong>
-        <span className="subtle">{t('layout.consoleCloseHint')}</span>
-        <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-          {t('ui.close')}
-        </Button>
-      </header>
-      <Console variant="panel" onClose={() => setOpen(false)} />
-    </section>
+    <BreadcrumbGroup
+      items={items}
+      ariaLabel={cs('breadcrumbs.label')}
+      expandAriaLabel={cs('breadcrumbs.expand')}
+      onFollow={(e) => {
+        e.preventDefault()
+        onFollow(e.detail.href)
+      }}
+    />
   )
 }
 
-/** Atalho no topo que abre a paleta de comandos. */
-function CommandBar({ onOpen }: { onOpen: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <button type="button" className="cmdbar" title={t('layout.commandBarTitle')} onClick={onOpen}>
-      <Icon name="search" />
-      <span>{t('layout.commandBar')}</span>
-      <kbd>Ctrl K</kbd>
-    </button>
-  )
-}
+type PaletteItem = { id: string; label: string; hint?: string; run: () => void }
 
-/** Paleta aberta por Ctrl+K: telas, console, tema e modo CLI. */
-function Palette({ nav, onMode, mobile, onClose }: { nav: NavItem[]; onMode?: (mode: Mode) => void; mobile: boolean; onClose: () => void }) {
+/** Barra superior com busca/paleta (Ctrl+K) e menu do usuário. */
+function TopBar({
+  nav,
+  mobile,
+  onLogout,
+  onMode,
+}: {
+  nav: NavItem[]
+  mobile: boolean
+  onLogout: () => void
+  onMode?: (mode: Mode) => void
+}) {
   const { t } = useTranslation()
+  const { t: cs } = useTranslation('cs')
   const navigate = useNavigate()
+  const session = useSession()
+  const language = useLanguage()
   const { setOpen } = useConsole()
-  const { theme, setPreference } = useTheme()
+  const { preference, setPreference } = useTheme()
+  const { density, setDensity } = useDensity()
+  const [query, setQuery] = useState('')
+
   const items = useMemo<PaletteItem[]>(() => {
-    const list: PaletteItem[] = nav.map((n) => ({ id: n.to, label: t(`nav.${n.label}`), hint: t('layout.goTo'), icon: n.icon, run: () => navigate(n.to) }))
-    if (!mobile) list.push({ id: 'console-panel', label: t('layout.openConsolePanel'), hint: 'Ctrl+`', icon: 'console', run: () => setOpen(true) })
-    list.push({
-      id: 'theme',
-      label: theme === 'dark' ? t('theme.useLight') : t('theme.useDark'),
-      icon: theme === 'dark' ? 'sun' : 'moon',
-      run: () => setPreference(theme === 'dark' ? 'light' : 'dark'),
-    })
-    if (onMode && !mobile) list.push({ id: 'cli', label: t('layout.switchToCli'), icon: 'console', run: () => onMode('cli') })
+    const list: PaletteItem[] = nav.map((n) => ({ id: n.to, label: t(`nav.${n.label}`), hint: t('layout.goTo'), run: () => navigate(n.to) }))
+    if (!mobile) list.push({ id: 'console-panel', label: t('layout.openConsolePanel'), hint: 'Ctrl+`', run: () => setOpen(true) })
+    if (onMode && !mobile) list.push({ id: 'cli', label: t('layout.switchToCli'), run: () => onMode('cli') })
     return list
-  }, [t, nav, navigate, setOpen, theme, setPreference, onMode, mobile])
-  return <CommandPalette items={items} onClose={onClose} />
+  }, [t, nav, navigate, setOpen, onMode, mobile])
+
+  const options: AutosuggestProps.Option[] = items.map((i) => ({ value: i.id, label: i.label, description: i.hint }))
+
+  const utilities: TopNavigationProps.Utility[] = [
+    {
+      type: 'menu-dropdown',
+      text: cs('topNav.services'),
+      ariaLabel: cs('topNav.services'),
+      items: GROUPS.map((group) => ({
+        id: `group:${group}`,
+        text: t(`nav.groups.${group}`),
+        items: nav.filter((n) => n.group === group).map((n) => ({ id: `go:${n.to}`, text: t(`nav.${n.label}`) })),
+      })).filter((g) => g.items.length > 0),
+      onItemClick: (e) => {
+        if (e.detail.id.startsWith('go:')) navigate(e.detail.id.slice(3))
+      },
+    },
+    {
+      type: 'menu-dropdown',
+      text: session.username ?? cs('topNav.user'),
+      description: session.role ? roleLabel(session.role) : undefined,
+      iconName: 'user-profile',
+      ariaLabel: cs('topNav.user'),
+      items: [
+        {
+          id: 'language',
+          text: cs('topNav.language'),
+          items: LANGUAGES.map((l) => ({ id: `language:${l}`, text: t(`language.${l}`), itemType: 'checkbox' as const, checked: language === l })),
+        },
+        {
+          id: 'theme',
+          text: cs('topNav.theme'),
+          items: [
+            { id: 'theme:system', text: cs('topNav.themeSystem'), itemType: 'checkbox' as const, checked: preference === 'system' },
+            { id: 'theme:light', text: cs('topNav.themeLight'), itemType: 'checkbox' as const, checked: preference === 'light' },
+            { id: 'theme:dark', text: cs('topNav.themeDark'), itemType: 'checkbox' as const, checked: preference === 'dark' },
+          ],
+        },
+        {
+          id: 'density',
+          text: cs('topNav.density'),
+          items: [
+            { id: 'density:comfortable', text: cs('topNav.densityComfortable'), itemType: 'checkbox' as const, checked: density === 'comfortable' },
+            { id: 'density:compact', text: cs('topNav.densityCompact'), itemType: 'checkbox' as const, checked: density === 'compact' },
+          ],
+        },
+        ...(onMode && !mobile ? [{ id: 'cli', text: t('layout.switchToCli') }] : []),
+        { id: 'logout', text: t('layout.logout') },
+      ],
+      onItemClick: (e) => {
+        const [kind, value] = e.detail.id.split(':')
+        if (kind === 'language') void setLanguage(value as Language)
+        else if (kind === 'theme') setPreference(value as 'system' | 'light' | 'dark')
+        else if (kind === 'density') setDensity(value as 'comfortable' | 'compact')
+        else if (kind === 'cli') onMode?.('cli')
+        else if (kind === 'logout') onLogout()
+      },
+    },
+  ]
+
+  return (
+    <TopNavigation
+      identity={{
+        title: PRODUCT_NAME,
+        href: '/',
+        onFollow: (e) => {
+          e.preventDefault()
+          navigate('/')
+        },
+      }}
+      search={
+        <Autosuggest
+          value={query}
+          options={options}
+          ariaLabel={cs('topNav.search')}
+          placeholder={cs('topNav.searchPlaceholder')}
+          empty={cs('topNav.searchEmpty')}
+          enteredTextLabel={(value) => value}
+          onChange={(e) => setQuery(e.detail.value)}
+          onSelect={(e) => {
+            const item = items.find((i) => i.id === e.detail.value)
+            setQuery('')
+            item?.run()
+          }}
+        />
+      }
+      utilities={utilities}
+      i18nStrings={{
+        searchIconAriaLabel: cs('topNav.searchIcon'),
+        searchDismissIconAriaLabel: cs('topNav.searchDismiss'),
+        overflowMenuTriggerText: cs('topNav.overflow'),
+        overflowMenuTitleText: cs('topNav.overflowTitle'),
+        overflowMenuBackIconAriaLabel: cs('topNav.overflowBack'),
+        overflowMenuDismissIconAriaLabel: cs('topNav.overflowDismiss'),
+      }}
+    />
+  )
 }
 
-/** Alternância de tema na barra lateral (desktop), com rótulo. */
-function ThemeRow() {
+/** Painel do console aberto por atalho em qualquer tela (exceto na própria página), no painel inferior. */
+function ConsoleSplitPanel() {
   const { t } = useTranslation()
-  const { theme, setPreference } = useTheme()
-  const dark = theme === 'dark'
+  const { t: cs } = useTranslation('cs')
+  const { setOpen } = useConsole()
   return (
-    <Button variant="ghost" onClick={() => setPreference(dark ? 'light' : 'dark')}>
-      <Icon name={dark ? 'sun' : 'moon'} />
-      {dark ? t('theme.light') : t('theme.dark')}
-    </Button>
+    <SplitPanel header={t('nav.console')} closeBehavior="hide" i18nStrings={{
+      preferencesTitle: cs('appLayout.splitPanel'),
+      preferencesPositionLabel: cs('appLayout.splitPanel'),
+      preferencesPositionDescription: cs('appLayout.splitPanel'),
+      preferencesPositionSide: cs('appLayout.splitPanel'),
+      preferencesPositionBottom: cs('appLayout.splitPanel'),
+      preferencesConfirm: cs('table.confirm'),
+      preferencesCancel: cs('table.cancel'),
+      closeButtonAriaLabel: cs('appLayout.splitPanelClose'),
+      openButtonAriaLabel: cs('appLayout.splitPanelToggle'),
+      resizeHandleAriaLabel: cs('appLayout.splitPanel'),
+    }}>
+      <Console variant="panel" onClose={() => setOpen(false)} />
+    </SplitPanel>
+  )
+}
+
+function Shell({ onLogout, onMode, mobile }: { onLogout: () => void; onMode?: (mode: Mode) => void; mobile: boolean }) {
+  const { t } = useTranslation()
+  const { t: cs } = useTranslation('cs')
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const session = useSession()
+  const { open: consoleOpen, setOpen: setConsoleOpen } = useConsole()
+  const [navOpen, setNavOpen] = useState(!mobile)
+  const nav = NAV.filter((item) => (!mobile || item.to !== '/console') && (!item.minimum || session.can(item.minimum)))
+  const showConsolePanel = !mobile && pathname !== '/console'
+
+  // Ctrl+K leva o foco à busca (na página do console ele leva o foco à linha de comando).
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && pathname !== '/console') {
+        e.preventDefault()
+        // O TopNavigation pode montar a busca em mais de um ponto, então o foco vai direto ao campo visível.
+        document.querySelector<HTMLInputElement>('#top-nav input[role="combobox"]')?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pathname])
+
+  return (
+    <>
+      <div id="top-nav">
+        {/* Exceção de layout (design.md): o TopNavigation centraliza a busca; aqui ela fica ao lado da marca. */}
+        <style>{`#top-nav [class*="awsui_search_"]:not([class*="awsui_search-expanded_"]) { margin-inline: 16px auto; }`}</style>
+        <TopBar nav={nav} mobile={mobile} onLogout={onLogout} onMode={onMode} />
+      </div>
+      <AppLayout
+        headerSelector="#top-nav"
+        navigation={<SideNav nav={nav} pathname={pathname} onFollow={(href) => navigate(href)} />}
+        maxContentWidth={Number.MAX_VALUE}
+        navigationHide={pathname === '/'}
+        navigationOpen={navOpen}
+        onNavigationChange={(e) => setNavOpen(e.detail.open)}
+        toolsHide
+        breadcrumbs={<Crumbs nav={nav} pathname={pathname} onFollow={(href) => navigate(href)} />}
+        notifications={<NotificationsBar />}
+        splitPanel={showConsolePanel ? <ConsoleSplitPanel /> : undefined}
+        splitPanelOpen={showConsolePanel && consoleOpen}
+        onSplitPanelToggle={(e) => setConsoleOpen(e.detail.open)}
+        ariaLabels={{
+          navigation: cs('appLayout.navigation'),
+          navigationToggle: cs('appLayout.navigationToggle'),
+          navigationClose: cs('appLayout.navigationClose'),
+          notifications: t('ui.toasts'),
+        }}
+        content={<Outlet />}
+      />
+    </>
   )
 }
 
@@ -184,87 +318,11 @@ export function Layout({
   onMode?: (mode: Mode) => void
   mobile?: boolean
 }) {
-  const { t } = useTranslation()
-  const { pathname } = useLocation()
-  const [palette, setPalette] = useState(false)
-  const session = useSession()
-  const nav = NAV.filter((item) => (!mobile || item.to !== '/console') && (!item.minimum || session.can(item.minimum)))
-
-  // Ctrl+K abre a paleta (na página do console ele leva o foco à linha de comando).
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && pathname !== '/console') {
-        e.preventDefault()
-        setPalette((o) => !o)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [pathname])
-
   return (
     <ConsoleProvider onLogout={onLogout} mode="ui" onMode={onMode}>
-      <div className="app">
-        <aside className="side">
-          <Brand />
-          {mobile ? (
-            <MobileNav items={nav} />
-          ) : (
-            <nav className="nav" aria-label={t('nav.main')}>
-              {grouped(nav).map(({ group, items }) => (
-                <div key={group} className="nav-group" role="group" aria-labelledby={`nav-group-${group}`}>
-                  <span className="nav-label" id={`nav-group-${group}`}>
-                    {t(`nav.groups.${group}`)}
-                  </span>
-                  {items.map((item) => (
-                    <NavLink key={item.to} to={item.to} end={item.end}>
-                      <Icon name={item.icon} />
-                      {t(`nav.${item.label}`)}
-                    </NavLink>
-                  ))}
-                </div>
-              ))}
-            </nav>
-          )}
-          <div className="side-foot">
-            <ThemeRow />
-            <Button variant="ghost" onClick={onLogout}>
-              <Icon name="logout" />
-              {t('layout.logout')}
-            </Button>
-          </div>
-        </aside>
-        <div className="content">
-          <header className="topnav">
-            <Brand className="topnav-brand" />
-            {!mobile && <CommandBar onOpen={() => setPalette(true)} />}
-            <div className="topnav-right">
-              {mobile && <ThemeToggle />}
-              {onMode && !mobile && (
-                <Button variant="ghost" size="sm" title={t('layout.cliModeTitle')} onClick={() => onMode('cli')}>
-                  <Icon name="console" />
-                  {t('layout.cliMode')}
-                </Button>
-              )}
-              {!mobile && session.username && session.role && (
-                <span className="subtle" data-testid="whoami">
-                  {session.username} · {roleLabel(session.role)}
-                </span>
-              )}
-              {mobile && (
-                <Button variant="ghost" size="sm" onClick={onLogout}>
-                  {t('layout.logout')}
-                </Button>
-              )}
-            </div>
-          </header>
-          <main className="main">
-            <Outlet />
-          </main>
-        </div>
-      </div>
-      {!mobile && <ConsolePanel />}
-      {palette && <Palette nav={nav} onMode={onMode} mobile={mobile} onClose={() => setPalette(false)} />}
+      <BreadcrumbTailProvider>
+        <Shell onLogout={onLogout} onMode={onMode} mobile={mobile} />
+      </BreadcrumbTailProvider>
     </ConsoleProvider>
   )
 }

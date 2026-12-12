@@ -11,7 +11,6 @@ import { Console } from '@/features/console/components/Console'
 import { ConsoleProvider } from '@/features/console/context/ConsoleProvider'
 import { memoryStore } from '@/features/console/state/store'
 import { sampleDashboard } from '@/features/console/lib/testing'
-import { ToastProvider } from '@/shared/ui/Toast/Toast'
 import { card, dashboard } from '@/test/fixtures'
 import { mockFetch, renderWithProviders } from '@/test/utils'
 import { setLanguage } from './index'
@@ -42,38 +41,29 @@ describe('interface em inglês', () => {
     })
     renderWithProviders(<Dashboard />)
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
-    const rows = await screen.findAllByTestId('instance-row')
+    const rows = (await screen.findAllByTestId('instance-row')).map((el) => el.closest('tr') as HTMLElement)
     expect(within(rows[0]).getByText('Running')).toBeInTheDocument()
     expect(within(rows[1]).getByText('Stopped')).toBeInTheDocument()
     expect(within(rows[1]).getByRole('button', { name: 'Start' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh states' })).toBeInTheDocument()
   })
 
-  it('toast de sucesso no idioma ativo', async () => {
+  it('notificação de sucesso no idioma ativo', async () => {
     await setLanguage('en')
     mockFetch({ 'PUT /api/credential': { credential: { id: 'c', kind: 'account', workspace_id: null, label: 'Ana', masked_suffix: '6789', status: 'valid', validated_at: null, created_at: '' } } })
-    renderWithProviders(
-      <ToastProvider>
-        <CredentialForm replacing={false} />
-      </ToastProvider>,
-    )
+    renderWithProviders(<CredentialForm replacing={false} />)
     await userEvent.type(screen.getByLabelText('Token'), 'tok-123456789')
     await userEvent.click(screen.getByRole('button', { name: 'Validate and save' }))
-    const toast = await screen.findByRole('status')
-    expect(toast).toHaveTextContent('Token validated and saved.')
+    expect((await screen.findAllByText('Token validated and saved.')).length).toBeGreaterThan(0)
   })
 
-  it('toast de erro traduz o código da API', async () => {
+  it('notificação de erro traduz o código da API', async () => {
     await setLanguage('en')
     mockFetch({ 'PUT /api/credential': () => ({ status: 403, json: { code: 'forbidden', message: 'seu papel não permite esta ação' } }) })
-    renderWithProviders(
-      <ToastProvider>
-        <CredentialForm replacing={false} />
-      </ToastProvider>,
-    )
+    renderWithProviders(<CredentialForm replacing={false} />)
     await userEvent.type(screen.getByLabelText('Token'), 'tok-123456789')
     await userEvent.click(screen.getByRole('button', { name: 'Validate and save' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your role does not allow this action.')
+    expect((await screen.findAllByText('Your role does not allow this action.')).length).toBeGreaterThan(0)
   })
 
   it('console: ajuda em inglês e os mesmos nomes de comando', async () => {

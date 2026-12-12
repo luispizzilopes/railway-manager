@@ -1,15 +1,19 @@
 // Modo "somente linha de comando": o console em tela cheia também é a tela de login.
 
+import Box from '@cloudscape-design/components/box'
+import Button from '@cloudscape-design/components/button'
+import Container from '@cloudscape-design/components/container'
+import Header from '@cloudscape-design/components/header'
 import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Brand } from '@/shared/components/Brand/Brand'
-import { Button } from '@/shared/ui/Button/Button'
+import { NotificationsBar } from '@/shared/notifications/Notifications'
 import { Console } from './Console'
 import { ConsoleProvider, useConsole } from '@/features/console/context/ConsoleProvider'
 import { COMMANDS } from '@/features/console/commands'
 import { requireLogin } from '@/features/console/commands/session'
 import type { Mode } from '@/features/auth/lib/mode'
+import { PRODUCT_NAME } from '@/shared/lib/brand'
 
 /** Ao abrir sem sessão, já pede a senha. */
 function AutoLogin({ authenticated }: { authenticated: boolean }) {
@@ -37,33 +41,35 @@ export function CliApp({
   const { t } = useTranslation('console')
   const commands = useMemo(() => (authenticated ? COMMANDS : requireLogin(COMMANDS)), [authenticated])
   return (
-    <div className="cli-app">
-      <header className="cli-head">
-        <Brand />
-        <span className="subtle">{t('m.ui.cliLabel', { status: authenticated ? t('m.ui.authenticated') : t('m.ui.notAuthenticated') })}</span>
-        <Button variant="ghost" size="sm" onClick={() => onMode('ui')}>
-          {t('m.ui.graphical')}
-        </Button>
-      </header>
-      <ConsoleProvider
-        onLogout={onLogout}
-        onLogin={onLogin}
-        authenticated={authenticated}
-        commands={commands}
-        mode="cli"
-        onMode={onMode}
+    <Box padding="l">
+      <NotificationsBar />
+      <Container
+        header={
+          <Header
+            variant="h1"
+            description={t('m.ui.cliLabel', { status: authenticated ? t('m.ui.authenticated') : t('m.ui.notAuthenticated') })}
+            actions={<Button onClick={() => onMode('ui')}>{t('m.ui.graphical')}</Button>}
+          >
+            {PRODUCT_NAME}
+          </Header>
+        }
       >
-        <AutoLogin authenticated={authenticated} />
-        <Console
-          variant="cli"
-          prefetch={authenticated}
-          welcome={
-            <div className="con-text con-tone-muted">
-              {authenticated ? t('m.ui.cliWelcomeIn') : t('m.ui.cliWelcomeOut')}
-            </div>
-          }
-        />
-      </ConsoleProvider>
-    </div>
+        <ConsoleProvider
+          onLogout={onLogout}
+          onLogin={onLogin}
+          authenticated={authenticated}
+          commands={commands}
+          mode="cli"
+          onMode={onMode}
+        >
+          <AutoLogin authenticated={authenticated} />
+          <Console
+            variant="cli"
+            prefetch={authenticated}
+            welcome={<Box color="text-body-secondary">{authenticated ? t('m.ui.cliWelcomeIn') : t('m.ui.cliWelcomeOut')}</Box>}
+          />
+        </ConsoleProvider>
+      </Container>
+    </Box>
   )
 }

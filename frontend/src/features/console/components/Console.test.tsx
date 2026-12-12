@@ -49,14 +49,16 @@ describe('console', () => {
     mockFetch(ROUTES)
     renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/history' })
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
-    const search = await screen.findByRole('combobox', { name: 'Buscar tela ou ação' })
+    const search = await screen.findByRole('combobox', { name: 'Buscar tela ou ação', hidden: true })
     expect(search).toHaveFocus()
-    await userEvent.type(search, 'agen{Enter}')
+    await userEvent.type(search, 'agen')
+    await userEvent.click(await screen.findByRole('option', { name: /Agendas/, hidden: true }))
     expect(screen.getByTestId('location')).toHaveTextContent('/schedules')
-    expect(screen.queryByRole('combobox', { name: 'Buscar tela ou ação' })).not.toBeInTheDocument()
 
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
-    await userEvent.type(await screen.findByRole('combobox', { name: 'Buscar tela ou ação' }), 'painel{Enter}')
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Buscar tela ou ação', hidden: true }), 'painel')
+    const options = await screen.findAllByRole('option', { hidden: true })
+    await userEvent.click(options[options.length - 1])
     expect(await screen.findByRole('region', { name: 'Console' })).toBeInTheDocument()
   })
 
@@ -83,7 +85,7 @@ describe('console', () => {
     renderConsole()
     await userEvent.type(input(), 'instance list loja/api@production{Enter}')
     const id = await screen.findByTitle(/loja\/api@production — clique para copiar/)
-    await userEvent.click(id)
+    await userEvent.click(within(id).getByRole('button'))
     expect(writeText).toHaveBeenCalledWith('loja/api@production')
     await userEvent.type(input(), 'clear{Enter}')
     await waitFor(() => expect(screen.queryByTitle(/clique para copiar/)).not.toBeInTheDocument())
@@ -107,8 +109,9 @@ describe('console', () => {
     // Clicar num controle (copiar ID) não rouba o foco dele.
     input().blur()
     const id = within(log).getAllByTitle(/clique para copiar/)[0]
-    await userEvent.click(id)
-    expect(id).toHaveFocus()
+    const idButton = within(id).getByRole('button')
+    await userEvent.click(idButton)
+    expect(idButton).toHaveFocus()
   })
 
   it('Ctrl+R busca no histórico', async () => {

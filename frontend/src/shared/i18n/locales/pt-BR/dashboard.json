@@ -89,7 +89,8 @@
     "next": "Próxima: {{kind}} às {{time}} · ",
     "noServices": "Nenhum serviço gerenciado. ",
     "importServices": "Importar serviços",
-    "servicesOf": "Serviços de {{name}}"
+    "servicesOf": "Serviços de {{name}}",
+    "selectShort": "Selecionar"
   },
   "table": {
     "service": "Serviço",

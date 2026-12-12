@@ -43,5 +43,8 @@
   "updated": "User updated.",
   "removed": "User removed.",
   "removeTitle": "Remove user",
-  "removeMessage": "Remove <1>{{user}}</1>? Open sessions are ended and the operation history keeps the name."
+  "removeMessage": "Remove <1>{{user}}</1>? Open sessions are ended and the operation history keeps the name.",
+  "actions": "Actions",
+  "selectAria": "User selection",
+  "selectRow": "Select {{user}}"
 }

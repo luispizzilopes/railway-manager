@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ScheduleView } from '@/shared/api/types'
 import { PROJECT, card, dashboard } from '@/test/fixtures'
-import { mockFetch, renderWithProviders } from '@/test/utils'
+import { chooseOption, mockFetch, renderWithProviders } from '@/test/utils'
 import { Dashboard } from '@/features/dashboard/components/Dashboard'
 import { History } from '@/features/history/components/History'
 import { ScheduleDetail, ScheduleEditor, Schedules, draftErrors } from './Schedules'
@@ -47,7 +47,8 @@ describe('lista de agendas', () => {
   it('mostra dias, janelas, próxima execução e situação', async () => {
     mockFetch(routes)
     renderWithProviders(<Schedules />)
-    const row = await screen.findByTestId('schedule-row')
+    await screen.findByTestId('schedule-row')
+    const row = screen.getAllByRole('row')[1]
     expect(row).toHaveTextContent('comercial')
     expect(row).toHaveTextContent('loja')
     expect(row).toHaveTextContent('Seg–Sex')
@@ -59,8 +60,10 @@ describe('lista de agendas', () => {
   it('pausar chama a API', async () => {
     const calls = mockFetch({ ...routes, 'POST /api/schedules/sc-1/pause': view({ enabled: false }) })
     renderWithProviders(<Schedules />)
-    const row = await screen.findByTestId('schedule-row')
-    await userEvent.click(within(row).getByRole('button', { name: 'Pausar' }))
+    await screen.findByTestId('schedule-row')
+    await userEvent.click(screen.getByRole('radio', { name: 'comercial' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ações' }))
+    await userEvent.click(await screen.findByText('Pausar'))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/schedules/sc-1/pause')).toBe(true))
   })
 })
@@ -117,7 +120,7 @@ describe('editor de agenda', () => {
     await userEvent.type(screen.getByLabelText('Nome'), 'x')
     await userEvent.click(screen.getByRole('button', { name: 'Adicionar janela' }))
     await userEvent.click(screen.getByRole('button', { name: 'Criar agenda' }))
-    expect(await screen.findByText('as janelas 1 e 2 se sobrepõem')).toBeInTheDocument()
+    expect((await screen.findAllByText('as janelas 1 e 2 se sobrepõem')).length).toBeGreaterThan(0)
     expect(screen.getByLabelText('Início da janela 2')).toHaveAttribute('aria-invalid', 'true')
   })
 })
@@ -157,7 +160,8 @@ describe('detalhe da agenda', () => {
     })
     renderWithProviders(<ScheduleDetail view={view()} onClose={() => {}} />)
     expect(screen.getAllByTestId('next-run')).toHaveLength(2)
-    const rows = await screen.findAllByTestId('run-row')
+    await screen.findByText('Executado com atraso')
+    const rows = within(screen.getByRole('table', { name: 'Execuções da agenda' })).getAllByRole('row').slice(1)
     expect(rows[0]).toHaveTextContent('Executado com atraso')
     expect(within(rows[0]).getByRole('button', { name: 'Ver operação' })).toBeInTheDocument()
     expect(rows[1]).toHaveTextContent('Perdido')
@@ -185,7 +189,7 @@ describe('integração com dashboard e histórico', () => {
     const calls = mockFetch({ 'GET /api/history': empty, 'GET /api/projects': { projects: [PROJECT] } })
     renderWithProviders(<History />, { route: '/history' })
     await screen.findByText('Nenhuma operação encontrada com esses filtros.')
-    await userEvent.selectOptions(screen.getByLabelText('Origem'), 'schedule')
+    await chooseOption(/Origem/, 'Agenda')
     await userEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/history?trigger=schedule'))
     await waitFor(() => expect(calls.some((c) => c.url === '/api/history?trigger=schedule')).toBe(true))
@@ -215,7 +219,8 @@ describe('ações agendadas', () => {
     renderWithProviders(<Schedules />)
     expect(screen.queryByTestId('pending-action')).not.toBeInTheDocument()
     await userEvent.click(await screen.findByRole('tab', { name: /Ações agendadas/ }))
-    const row = await screen.findByTestId('pending-action')
+    await screen.findByTestId('pending-action')
+    const row = screen.getAllByRole('row')[1]
     expect(row).toHaveTextContent('Desligar')
     expect(row).toHaveTextContent('todos os projetos')
     expect(row).toHaveTextContent('18:00')
