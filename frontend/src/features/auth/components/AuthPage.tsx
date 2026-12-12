@@ -1,5 +1,5 @@
 import Box from '@cloudscape-design/components/box'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import type { CSSProperties, ReactNode } from 'react'
 
 import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher/LanguageSwitcher'

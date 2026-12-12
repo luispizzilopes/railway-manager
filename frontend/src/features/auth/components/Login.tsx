@@ -5,7 +5,7 @@ import Container from '@cloudscape-design/components/container'
 import FormField from '@cloudscape-design/components/form-field'
 import Header from '@cloudscape-design/components/header'
 import Input from '@cloudscape-design/components/input'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -42,10 +42,10 @@ export function Login({ onLogin, onCli }: { onLogin: () => void; onCli?: () => v
         <Container header={<Header variant="h1" description={t('login.subtitle')}>{t('login.title')}</Header>}>
           <SpaceBetween size="l">
             <Box variant="awsui-key-label">{PRODUCT_NAME}</Box>
-            <FormField label={t('login.username')}>
+            <FormField stretch label={t('login.username')}>
               <Input value={username} autoComplete="username" spellcheck={false} autoFocus onChange={(e) => setUsername(e.detail.value)} />
             </FormField>
-            <FormField label={t('login.password')}>
+            <FormField stretch label={t('login.password')}>
               <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.detail.value)} />
             </FormField>
             {error && (

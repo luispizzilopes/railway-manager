@@ -96,7 +96,8 @@
     "service": "Serviço",
     "state": "Estado",
     "reading": "Leitura",
-    "actions": "Ações"
+    "actions": "Ações",
+    "environment": "Ambiente"
   },
   "recent": {
     "title": "Últimas operações",

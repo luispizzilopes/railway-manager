@@ -4,7 +4,7 @@ import ContentLayout from '@cloudscape-design/components/content-layout'
 import FormField from '@cloudscape-design/components/form-field'
 import Header from '@cloudscape-design/components/header'
 import Select from '@cloudscape-design/components/select'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -97,7 +97,7 @@ export function Logs() {
         ) : (
           <Container>
             <ColumnLayout columns={3}>
-              <FormField label={t('project')}>
+              <FormField stretch label={t('project')}>
                 <Select
                   selectedOption={projectOptions.find((o) => o.value === projectId) ?? choose}
                   options={projectOptions}
@@ -108,7 +108,7 @@ export function Logs() {
                   }}
                 />
               </FormField>
-              <FormField label={t('environment')}>
+              <FormField stretch label={t('environment')}>
                 <Select
                   selectedOption={environmentOptions.find((o) => o.value === environmentId) ?? choose}
                   options={environmentOptions}
@@ -119,7 +119,7 @@ export function Logs() {
                   }}
                 />
               </FormField>
-              <FormField label={t('service')}>
+              <FormField stretch label={t('service')}>
                 <Select
                   selectedOption={serviceOptions.find((o) => o.value === (found ? instanceId : '')) ?? choose}
                   options={serviceOptions}

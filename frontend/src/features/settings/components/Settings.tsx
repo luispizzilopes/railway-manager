@@ -9,7 +9,7 @@ import Header from '@cloudscape-design/components/header'
 import Input from '@cloudscape-design/components/input'
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs'
 import RadioGroup from '@cloudscape-design/components/radio-group'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import StatusIndicator from '@cloudscape-design/components/status-indicator'
 import { useQuery } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
@@ -64,7 +64,7 @@ export function CredentialForm({ replacing, onSaved }: { replacing: boolean; onS
         }
       >
         <SpaceBetween size="m">
-          <FormField label={t('form.kindLegend')} description={t('form.noProjectTokens')}>
+          <FormField stretch label={t('form.kindLegend')} description={t('form.noProjectTokens')}>
             <RadioGroup
               value={kind}
               onChange={(e) => setKind(e.detail.value as CredentialKind)}
@@ -75,7 +75,7 @@ export function CredentialForm({ replacing, onSaved }: { replacing: boolean; onS
             />
           </FormField>
           {kind === 'workspace' && (
-            <FormField label={t('form.workspaceId')} errorText={workspaceInvalid ? t('form.invalidUuid') : undefined}>
+            <FormField stretch label={t('form.workspaceId')} errorText={workspaceInvalid ? t('form.invalidUuid') : undefined}>
               <Input
                 value={workspace}
                 invalid={workspaceInvalid}
@@ -84,7 +84,7 @@ export function CredentialForm({ replacing, onSaved }: { replacing: boolean; onS
               />
             </FormField>
           )}
-          <FormField label={t('form.token')} description={t('form.tokenHint')}>
+          <FormField stretch label={t('form.token')} description={t('form.tokenHint')}>
             <Input type="password" autoComplete={false} value={token} onChange={(e) => setToken(e.detail.value)} />
           </FormField>
           {save.isSuccess && <Alert type="success">{t('form.saved')}</Alert>}
@@ -103,10 +103,10 @@ function Appearance() {
   return (
     <Container header={<Header variant="h2">{t('theme.appearance')}</Header>}>
       <SpaceBetween size="l">
-        <FormField label={t('theme.legend')}>
+        <FormField stretch label={t('theme.legend')}>
           <RadioGroup value={preference} items={options} onChange={(e) => setPreference(e.detail.value as ThemePreference)} />
         </FormField>
-        <FormField label={t('language.title')} description={t('language.legend')}>
+        <FormField stretch label={t('language.title')} description={t('language.legend')}>
           <LanguageSwitcher />
         </FormField>
       </SpaceBetween>

@@ -96,13 +96,14 @@ describe('layout', () => {
     })
   })
 
-  it('a Visão geral não tem barra lateral (como o Console Home da AWS) e as telas ficam no menu Serviços', async () => {
+  it('a Visão geral também tem a barra lateral, e o menu Serviços leva às telas', async () => {
     mockFetch({ 'GET /api/session': sessionAs('master', 'chefe') })
     renderWithProviders(<Layout onLogout={() => undefined} />, { route: '/' })
-    expect(screen.queryByRole('navigation', { name: 'Navegação lateral' })).not.toBeInTheDocument()
+    expect(within(sideNav()).getByRole('link', { name: 'Visão geral' })).toHaveAttribute('aria-current', 'page')
     const triggers = await screen.findAllByRole('button', { name: /Serviços/, hidden: true })
     await userEvent.click(triggers[triggers.length - 1])
-    await userEvent.click(await screen.findByText('Projetos'))
+    const items = await screen.findAllByText('Projetos')
+    await userEvent.click(items[items.length - 1])
     expect(screen.getByTestId('location')).toHaveTextContent('/projects')
   })
 })

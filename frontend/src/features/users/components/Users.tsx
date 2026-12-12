@@ -10,7 +10,7 @@ import Header from '@cloudscape-design/components/header'
 import Input from '@cloudscape-design/components/input'
 import Pagination from '@cloudscape-design/components/pagination'
 import Select from '@cloudscape-design/components/select'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import StatusIndicator from '@cloudscape-design/components/status-indicator'
 import Table from '@cloudscape-design/components/table'
 import TextFilter from '@cloudscape-design/components/text-filter'
@@ -64,13 +64,13 @@ function CreateUserForm({ onDone }: { onDone: () => void }) {
         }
       >
         <SpaceBetween size="m">
-          <FormField label={t('create.username')} description={t('create.usernameHint')}>
+          <FormField stretch label={t('create.username')} description={t('create.usernameHint')}>
             <Input value={username} autoComplete={false} onChange={(e) => setUsername(e.detail.value)} autoFocus />
           </FormField>
-          <FormField label={t('create.password')} description={t('create.passwordHint')}>
+          <FormField stretch label={t('create.password')} description={t('create.passwordHint')}>
             <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.detail.value)} />
           </FormField>
-          <FormField label={t('create.role')} description={t(`hint.${role}`)}>
+          <FormField stretch label={t('create.role')} description={t(`hint.${role}`)}>
             <Select
               selectedOption={roleOptions().find((o) => o.value === role) ?? null}
               options={roleOptions()}
@@ -111,7 +111,7 @@ function PasswordForm({ user, onDone }: { user: ManagedUser; onDone: () => void 
           </SpaceBetween>
         }
       >
-        <FormField label={t('password.field')} description={t('create.passwordHint')}>
+        <FormField stretch label={t('password.field')} description={t('create.passwordHint')}>
           <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.detail.value)} autoFocus />
         </FormField>
       </Form>
@@ -226,6 +226,7 @@ export function Users() {
                   selectedOption={roleOptions().find((o) => o.value === u.role) ?? null}
                   options={roleOptions()}
                   disabled={update.isPending}
+                  expandToViewport
                   onChange={(e) => update.mutate({ id: u.id, role: e.detail.selectedOption.value as AssignableRole })}
                 />
               ),

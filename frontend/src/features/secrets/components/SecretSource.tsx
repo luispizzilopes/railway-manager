@@ -12,7 +12,7 @@ import Header from '@cloudscape-design/components/header'
 import Input from '@cloudscape-design/components/input'
 import RadioGroup from '@cloudscape-design/components/radio-group'
 import Select, { type SelectProps } from '@cloudscape-design/components/select'
-import SpaceBetween from '@cloudscape-design/components/space-between'
+import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import Table from '@cloudscape-design/components/table'
 import Textarea from '@cloudscape-design/components/textarea'
 import Toggle from '@cloudscape-design/components/toggle'
@@ -130,7 +130,7 @@ function BindingDialog({
           }
         >
           <SpaceBetween size="m">
-            <FormField label={t('binding.project')}>
+            <FormField stretch label={t('binding.project')}>
               <Select
                 selectedOption={pick(projectOptions, project)}
                 options={projectOptions}
@@ -140,18 +140,18 @@ function BindingDialog({
                 }}
               />
             </FormField>
-            <FormField label={t('binding.instance')} description={t('binding.instanceHint')}>
+            <FormField stretch label={t('binding.instance')} description={t('binding.instanceHint')}>
               <Select selectedOption={pick(instanceOptions, instance) ?? choose} options={instanceOptions} onChange={(e) => setInstance(e.detail.selectedOption.value ?? '')} />
             </FormField>
-            <FormField label={t('binding.variable')} description={t('binding.variableHint')} errorText={nameInvalid ? t('binding.variableInvalid') : undefined}>
+            <FormField stretch label={t('binding.variable')} description={t('binding.variableHint')} errorText={nameInvalid ? t('binding.variableInvalid') : undefined}>
               <Input value={variable} autoComplete={false} spellcheck={false} invalid={nameInvalid} onChange={(e) => setVariable(e.detail.value)} />
             </FormField>
-            <FormField label={t('binding.mode')} description={t(`modeHint.${mode}`)}>
+            <FormField stretch label={t('binding.mode')} description={t(`modeHint.${mode}`)}>
               <RadioGroup value={mode} onChange={(e) => setMode(e.detail.value as BindingMode)} items={MODES.map((m) => ({ value: m, label: t(`mode.${m}`) }))} />
             </FormField>
             {mode === 'template' ? (
               <>
-                <FormField label={t('binding.template')} description={t('binding.templateHint')} errorText={problemText}>
+                <FormField stretch label={t('binding.template')} description={t('binding.templateHint')} errorText={problemText}>
                   <Textarea rows={3} spellcheck={false} value={template} invalid={Boolean(problemText)} onChange={(e) => setTemplate(e.detail.value)} />
                 </FormField>
                 <div role="group" aria-label={t('binding.placeholders')}>
@@ -178,7 +178,7 @@ function BindingDialog({
                 )}
               </>
             ) : (
-              <FormField label={t('binding.field')}>
+              <FormField stretch label={t('binding.field')}>
                 <Select selectedOption={pick(fieldOptions, field)} options={fieldOptions} onChange={(e) => setField(e.detail.selectedOption.value as SecretField)} />
               </FormField>
             )}
@@ -218,7 +218,7 @@ function ScheduleForm({ source }: { source: SourceDetail }) {
           <Toggle checked={enabled} onChange={(e) => setEnabled(e.detail.checked)}>
             {t('schedule.enabled')}
           </Toggle>
-          <FormField label={t('schedule.interval')} description={t('schedule.intervalHint')} errorText={valid ? undefined : t('schedule.intervalInvalid')}>
+          <FormField stretch label={t('schedule.interval')} description={t('schedule.intervalHint')} errorText={valid ? undefined : t('schedule.intervalInvalid')}>
             <Input type="number" inputMode="numeric" value={days} invalid={!valid} onChange={(e) => setDays(e.detail.value)} />
           </FormField>
           {source.schedule?.enabled && source.schedule.next_rotation_at && (
