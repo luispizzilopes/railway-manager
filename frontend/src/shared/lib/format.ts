@@ -53,13 +53,16 @@ export function formatDateTime(iso: string | null | undefined): string {
 
 export function relativeTime(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return i18n.t('time.never')
-  const seconds = Math.round((now - new Date(iso).getTime()) / 1000)
+  const diff = Math.round((now - new Date(iso).getTime()) / 1000)
+  // Datas futuras (ex.: próxima rotação) usam "em …"; sem isso, a diferença negativa virava "agora".
+  const future = diff < 0
+  const seconds = Math.abs(diff)
   if (seconds < 10) return i18n.t('time.now')
-  if (seconds < 60) return i18n.t('time.secondsAgo', { count: seconds })
+  if (seconds < 60) return i18n.t(future ? 'time.inSeconds' : 'time.secondsAgo', { count: seconds })
   const minutes = Math.round(seconds / 60)
-  if (minutes < 60) return i18n.t('time.minutesAgo', { count: minutes })
+  if (minutes < 60) return i18n.t(future ? 'time.inMinutes' : 'time.minutesAgo', { count: minutes })
   const hours = Math.round(minutes / 60)
-  if (hours < 24) return i18n.t('time.hoursAgo', { count: hours })
+  if (hours < 24) return i18n.t(future ? 'time.inHours' : 'time.hoursAgo', { count: hours })
   return formatDateTime(iso)
 }
 
