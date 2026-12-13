@@ -95,7 +95,6 @@ export function AssociateForm({
 
 function ImportInstances({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const { t } = useTranslation('projects')
-  const scope = useEnvironment()
   const discovery = useQuery({
     queryKey: ['discover-instances', projectId],
     queryFn: () => api.discoverInstances(projectId),
@@ -120,10 +119,10 @@ function ImportInstances({ projectId, onClose }: { projectId: string; onClose: (
     },
   })
   const toggle = (k: string) => setSelected((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
-  // Só o ambiente selecionado no cabeçalho é oferecido para importação.
-  const offered = discovery.data?.environments.filter((e) => scope.matches(e.environment.name)) ?? []
-  const regular = offered.filter((e) => !e.environment.is_ephemeral)
-  const ephemeral = offered.filter((e) => e.environment.is_ephemeral)
+  // Todos os ambientes do Railway são oferecidos: é importando serviços de um ambiente novo
+  // que ele passa a existir aqui (e a aparecer no seletor do cabeçalho).
+  const regular = discovery.data?.environments.filter((e) => !e.environment.is_ephemeral) ?? []
+  const ephemeral = discovery.data?.environments.filter((e) => e.environment.is_ephemeral) ?? []
 
   const renderEnv = (env: (typeof regular)[number]) => (
     <SpaceBetween size="xs" key={env.environment.id}>
@@ -175,9 +174,6 @@ function ImportInstances({ projectId, onClose }: { projectId: string; onClose: (
           </Alert>
         )}
         {discovery.isPending && <Skeleton label={t('discover.querying')} />}
-        {discovery.data && offered.length === 0 && scope.name !== null && (
-          <Box color="text-body-secondary">{t('import.noEnvironment', { name: scope.name })}</Box>
-        )}
         {regular.map(renderEnv)}
         {ephemeral.length > 0 && (
           <ExpandableSection headerText={t('import.ephemeral', { count: ephemeral.length })}>

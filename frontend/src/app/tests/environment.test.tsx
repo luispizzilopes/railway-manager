@@ -122,6 +122,26 @@ describe('ambiente global', () => {
     })
   })
 
+  it('importar do Railway oferece ambientes que ainda não estão no cabeçalho (ex.: staging recém-criado)', async () => {
+    window.localStorage.setItem('rm:environment', 'production')
+    mockFetch({
+      'GET /api/projects/p-1': { project: PROJECT },
+      'GET /api/projects/p-1/instances': { instances: [] },
+      'GET /api/projects/p-1/environments': { environments: [PROD] },
+      'GET /api/dashboard': dashboard([card({ id: 'i-1', service_name: 'api' })]),
+      'GET /api/projects/p-1/railway-instances': {
+        environments: [
+          { environment: { id: 'rw-e-1', name: 'production', is_ephemeral: false }, instances: [] },
+          { environment: { id: 'rw-e-2', name: 'staging', is_ephemeral: false }, instances: [{ service_id: 'rs-1', service_name: 'api-stg', state: 'running', managed: false }] },
+        ],
+      },
+    })
+    renderWithProviders(<ProjectDetail />, { route: '/projects/p-1', path: '/projects/:id' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Importar do Railway' }))
+    expect(await screen.findByRole('heading', { name: 'staging' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'api-stg' })).toBeEnabled()
+  })
+
   it('nova agenda usa o ambiente do cabeçalho, sem escolha no formulário', async () => {
     window.localStorage.setItem('rm:environment', 'staging')
     const calls = mockFetch({
