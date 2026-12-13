@@ -25,6 +25,7 @@ import { RouterLink } from '@/shared/components/RouterLink/RouterLink'
 import { FreshnessNote, ServiceStatus } from '@/shared/components/ServiceStatus/ServiceStatus'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
 import { i18n } from '@/shared/i18n'
+import { useEnvironment } from '@/shared/hooks/useEnvironment'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { KIND_LABEL, STATE_LABEL, STATUS_LABEL, formatDateTime, formatTime, relativeTime } from '@/shared/lib/format'
 import { useSession } from '@/features/auth/lib/session'
@@ -76,14 +77,36 @@ function attentionItems(projects: Project[]): Attention[] {
   return items
 }
 
+/** Contagens do painel recalculadas para os serviços do ambiente selecionado (mesma regra do backend). */
+function scopedIndicators(projects: Project[]): DashboardData['indicators'] {
+  const i = { projects: projects.length, instances: 0, running: 0, sleeping: 0, stopped: 0, failed: 0, other: 0 }
+  for (const card of projects.flatMap((p) => p.environments.flatMap((e) => e.instances))) {
+    i.instances += 1
+    if (card.state === 'running') i.running += 1
+    else if (card.state === 'sleeping') {
+      i.running += 1
+      i.sleeping += 1
+    } else if (card.state === 'stopped') i.stopped += 1
+    else if (card.state === 'failed') i.failed += 1
+    else i.other += 1
+  }
+  return i
+}
+
+/** Só os ambientes com o nome selecionado; projetos sem serviços continuam (para importar). */
+function scopeProjects(projects: Project[], matches: (name: string) => boolean): Project[] {
+  return projects
+    .map((p) => ({ ...p, environments: p.environments.filter(({ environment }) => matches(environment.name)) }))
+    .filter((p, i) => p.environments.length > 0 || projects[i].environments.length === 0)
+}
+
 function countStates(cards: InstanceCard[]) {
   return cards.filter((c) => c.state === 'running' || c.state === 'sleeping').length
 }
 
 /** Resumo de saúde: frase curta, proporção em operação e as contagens do painel. */
-function Summary({ data }: { data: DashboardData }) {
+function Summary({ indicators: i }: { indicators: DashboardData['indicators'] }) {
   const { t } = useTranslation('dashboard')
-  const i = data.indicators
   const pct = i.instances > 0 ? Math.round((i.running / i.instances) * 100) : null
   const headline =
     i.instances === 0
@@ -188,8 +211,8 @@ export function Dashboard() {
   const query = params.get('q') ?? ''
   const stateFilter = params.get('estado') ?? ''
   const projectFilter = params.get('projeto') ?? ''
-  const envFilter = params.get('ambiente') ?? ''
-  const filtering = Boolean(query || stateFilter || projectFilter || envFilter)
+  const environment = useEnvironment()
+  const filtering = Boolean(query || stateFilter || projectFilter)
 
   const dashboard = useQuery({
     queryKey: ['dashboard'],
@@ -231,18 +254,27 @@ export function Dashboard() {
     )
   }
 
-  const attention = useMemo(() => (data ? attentionItems(data.projects) : []), [data])
+  // Tudo na tela (atenção, resumo, cartões, ações) parte só do ambiente selecionado no cabeçalho.
+  const scoped = useMemo(() => (data ? scopeProjects(data.projects, environment.matches) : []), [data, environment.matches])
+  // As contagens do backend cobrem todos os ambientes: só são recalculadas quando a seleção deixa algum de fora.
+  const indicators = useMemo(() => {
+    const narrowed = data?.projects.some((p) => p.environments.some((e) => !environment.matches(e.environment.name)))
+    return narrowed ? scopedIndicators(scoped) : data?.indicators
+  }, [data, scoped, environment])
+  const attention = useMemo(() => attentionItems(scoped), [scoped])
+  // ID (por projeto) do ambiente selecionado, independente dos filtros de busca.
+  const scopedEnvId = useMemo(() => new Map(scoped.map((p) => [p.project.id, p.environments[0]?.environment.id])), [scoped])
+  // Seleção de outro ambiente não vale aqui: só os projetos visíveis entram nas ações em lote.
+  const chosen = selected.filter((id) => scopedEnvId.has(id))
 
   // Filtros: mantém só projetos, ambientes e serviços que correspondem.
   const visible = useMemo(() => {
-    if (!data) return []
     const q = query.trim().toLowerCase()
-    return data.projects
+    return scoped
       .filter(({ project }) => !projectFilter || project.id === projectFilter)
       .map((p) => ({
         ...p,
         environments: p.environments
-          .filter(({ environment }) => !envFilter || environment.name === envFilter)
           .map((e) => ({
             ...e,
             instances: e.instances.filter(
@@ -252,17 +284,12 @@ export function Dashboard() {
           .filter((e) => !filtering || e.instances.length > 0),
       }))
       .filter((p) => !filtering || p.environments.length > 0)
-  }, [data, query, stateFilter, projectFilter, envFilter, filtering])
+  }, [scoped, query, stateFilter, projectFilter, filtering])
 
   const matches = visible.reduce((n, p) => n + p.environments.reduce((m, e) => m + e.instances.length, 0), 0)
-  const environmentNames = useMemo(
-    () => [...new Set((data?.projects ?? []).flatMap((p) => p.environments.map((e) => e.environment.name)))],
-    [data],
-  )
   const opt = (value: string, label: string) => ({ value, label })
   const stateOptions = [opt('', t('filters.allStates')), ...STATE_FILTERS.map((st) => opt(st, STATE_LABEL[st]))]
-  const projectOptions = [opt('', t('filters.allProjects')), ...(data?.projects ?? []).map(({ project }) => opt(project.id, project.display_name ?? project.name))]
-  const envOptions = [opt('', t('filters.allEnvironments')), ...environmentNames.map((name) => opt(name, name))]
+  const projectOptions = [opt('', t('filters.allProjects')), ...scoped.map(({ project }) => opt(project.id, project.display_name ?? project.name))]
 
   return (
     <ContentLayout
@@ -287,9 +314,9 @@ export function Dashboard() {
           }
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              {canOperate && selected.length > 0 && (
+              {canOperate && chosen.length > 0 && (
                 <>
-                  <Box color="text-body-secondary">{t('selected', { count: selected.length })}</Box>
+                  <Box color="text-body-secondary">{t('selected', { count: chosen.length })}</Box>
                   {(['start', 'stop'] as const).map((kind) => (
                     <Button
                       key={kind}
@@ -297,7 +324,7 @@ export function Dashboard() {
                       onClick={() =>
                         setFlow({
                           kind,
-                          target: { type: 'batch', project_ids: selected },
+                          target: { type: 'batch', project_ids: chosen, environment_name: environment.name },
                           title: t('kindProjects', { kind: KIND_LABEL[kind] }),
                           confirm: true,
                         })
@@ -348,7 +375,7 @@ export function Dashboard() {
                 })
               }
             />
-            <Summary data={data} />
+            {indicators && <Summary indicators={indicators} />}
           </>
         )}
 
@@ -358,7 +385,7 @@ export function Dashboard() {
           </EmptyState>
         )}
 
-        {data && data.projects.length > 0 && (
+        {data && scoped.length > 0 && (
           <Container>
             <div role="search">
               <SpaceBetween direction="horizontal" size="xs" alignItems="center">
@@ -381,12 +408,6 @@ export function Dashboard() {
                   options={projectOptions}
                   onChange={(e) => setFilter('projeto', e.detail.selectedOption.value ?? '')}
                 />
-                <Select
-                  ariaLabel={t('filters.environment')}
-                  selectedOption={envOptions.find((o) => o.value === envFilter) ?? envOptions[0]}
-                  options={envOptions}
-                  onChange={(e) => setFilter('ambiente', e.detail.selectedOption.value ?? '')}
-                />
                 {filtering && <Button onClick={() => setParams({}, { replace: true })}>{t('filters.clear')}</Button>}
                 <span aria-live="polite">{filtering ? t('filters.found', { count: matches }) : t('filters.count', { count: matches })}</span>
               </SpaceBetween>
@@ -394,7 +415,11 @@ export function Dashboard() {
           </Container>
         )}
 
-        {data && data.projects.length > 0 && filtering && visible.length === 0 && (
+        {data && data.projects.length > 0 && scoped.length === 0 && (
+          <EmptyState title={t('envEmpty.title', { name: environment.name })}>{t('envEmpty.body')}</EmptyState>
+        )}
+
+        {data && scoped.length > 0 && filtering && visible.length === 0 && (
           <EmptyState title={t('filters.noneTitle')} action={<Button onClick={() => setParams({}, { replace: true })}>{t('filters.clear')}</Button>}>
             {t('filters.noneBody')}
           </EmptyState>
@@ -447,11 +472,16 @@ export function Dashboard() {
                           (['start', 'stop'] as const).map((kind) => (
                             <Button
                               key={kind}
-                              disabled={!ready || environments.length === 0}
+                              disabled={!ready || environments.length === 0 || (environment.name !== null && !scopedEnvId.get(project.id))}
                               onClick={() =>
                                 setFlow({
                                   kind,
-                                  target: { type: 'project', project_id: project.id },
+                                  // Com um ambiente selecionado, a ação vale só para ele neste projeto.
+                                  target: {
+                                    type: 'project',
+                                    project_id: project.id,
+                                    environment_id: environment.name !== null ? (scopedEnvId.get(project.id) ?? null) : null,
+                                  },
                                   title: t('row.allTitle', { kind: KIND_LABEL[kind], project: name }),
                                   confirm: true,
                                 })

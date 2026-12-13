@@ -161,5 +161,18 @@
     "operation": "Operação",
     "result": "Resultado",
     "duration": "Duração"
+  },
+  "environment": {
+    "label": "Ambiente",
+    "current": "Ambiente: {{name}}",
+    "menu": "Ambiente selecionado: {{name}}. Trocar ambiente",
+    "all": "Todos os ambientes",
+    "ephemeral": "Efêmeros (PR)",
+    "switchTo": "Mudar para {{name}}",
+    "otherTitle": "Fora do ambiente selecionado",
+    "otherBody": "Este item pertence ao ambiente {{name}}, diferente do selecionado no cabeçalho.",
+    "notInProject": "Este projeto não tem serviços gerenciados no ambiente {{name}}.",
+    "pickOne": "Escolha um ambiente no cabeçalho para continuar.",
+    "fromHeader": "Definido pelo ambiente selecionado no cabeçalho."
   }
 }

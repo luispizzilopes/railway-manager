@@ -186,6 +186,7 @@ describe('tela Segredos', () => {
   })
 
   it('projeto sem fontes mostra o estado vazio e cadastra já no projeto', async () => {
+    window.localStorage.setItem('rm:environment', 'production')
     const calls = mockFetch({
       'GET /api/projects/p-1': { project: projects.projects[0] },
       'GET /api/secret-sources': [],
@@ -262,7 +263,19 @@ describe('fonte personalizada', () => {
     },
   ]
 
-  it('cadastra uma variável de serviço com o gerador escolhido', async () => {
+  it('com "todos os ambientes" não cadastra fonte: pede um ambiente no cabeçalho', async () => {
+    window.localStorage.setItem('rm:environment', '*')
+    mockFetch({
+      'GET /api/projects/p-1': { project: { id: 'p-1', name: 'Kerdos', display_name: null } },
+      'GET /api/secret-sources': [],
+    })
+    renderWithProviders(<ProjectSecrets />, { route: '/secrets/projects/p-1', path: '/secrets/projects/:projectId' })
+    expect(await screen.findByText('Nenhuma fonte de segredo')).toBeInTheDocument()
+    for (const button of screen.getAllByRole('button', { name: 'Nova fonte' })) expect(button).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('cadastra uma variável de serviço com o gerador escolhido (ambiente do cabeçalho)', async () => {
+    window.localStorage.setItem('rm:environment', 'production')
     const calls = mockFetch({
       'GET /api/projects/p-1': { project: { id: 'p-1', name: 'Kerdos', display_name: null } },
       'GET /api/secret-sources': [],
@@ -273,7 +286,9 @@ describe('fonte personalizada', () => {
     await userEvent.click((await screen.findAllByRole('button', { name: 'Nova fonte' }))[0])
     const form = await screen.findByRole('form', { name: 'Cadastrar fonte de segredo' })
     await within(form).findByText('Ambiente')
-    await chooseOption(/Ambiente/, 'production')
+    // O ambiente não é escolhido no formulário: vem do cabeçalho.
+    expect(within(form).getByText('production')).toBeInTheDocument()
+    expect(within(form).queryByRole('button', { name: /Ambiente/ })).not.toBeInTheDocument()
     await userEvent.click(within(form).getByRole('radio', { name: 'Personalizada' }))
     await chooseOption(/^Serviço/, 'Kerdos API')
     await userEvent.type(within(form).getByLabelText(/Variável com o segredo/), 'JWT_SECRET')

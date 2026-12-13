@@ -5,7 +5,6 @@
   "emptyTitle": "Nenhum serviço gerenciado",
   "emptyBody": "Importe serviços em um projeto para ver os logs deles aqui.",
   "project": "Projeto",
-  "environment": "Ambiente",
   "service": "Serviço",
   "choose": "Escolha…",
   "missingTitle": "Serviço não encontrado",

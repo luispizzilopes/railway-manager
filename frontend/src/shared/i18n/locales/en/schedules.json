@@ -37,7 +37,8 @@
     "windows": "Add at least one time window.",
     "incomplete": "Window {{n}}: incomplete time.",
     "same": "Window {{n}}: start and end are equal.",
-    "instances": "Select at least one service."
+    "instances": "Select at least one service.",
+    "environment": "The chosen project has no {{name}} environment."
   },
   "editor": {
     "titleEdit": "Edit schedule",
@@ -70,7 +71,8 @@
     "addWindow": "Add window",
     "windowHint": "Starts at the beginning and stops at the end of each window, on the selected days.",
     "created": "Schedule created.",
-    "updated": "Schedule updated."
+    "updated": "Schedule updated.",
+    "envKept": "Environment set when the schedule was created."
   },
   "detail": {
     "next": "Next runs",

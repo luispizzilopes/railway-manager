@@ -25,6 +25,7 @@ import { ProjectDomains } from '@/shared/components/ProjectDomains/ProjectDomain
 import { RouterLink } from '@/shared/components/RouterLink/RouterLink'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
 import { useCloudscapeStrings } from '@/shared/i18n/CloudscapeI18n'
+import { useEnvironment } from '@/shared/hooks/useEnvironment'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { useTableCollection } from '@/shared/hooks/useTableCollection'
 import { SYNC_LABEL, relativeTime } from '@/shared/lib/format'
@@ -157,6 +158,14 @@ export function Projects() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard })
   const domains = new Map(dashboard.data?.projects.map((c) => [c.project.id, c.custom_domains]))
+  const environment = useEnvironment()
+  // Serviços gerenciados de cada projeto no ambiente selecionado no cabeçalho.
+  const servicesInScope = new Map(
+    dashboard.data?.projects.map((c) => [
+      c.project.id,
+      c.environments.filter((e) => environment.matches(e.environment.name)).reduce((n, e) => n + e.instances.length, 0),
+    ]),
+  )
   const [mode, setMode] = useState<'discover' | 'manual' | null>(null)
   const all = projects.data?.projects ?? []
   const nameOf = (p: Project) => p.display_name ?? p.name
@@ -268,6 +277,11 @@ export function Projects() {
                     )}
                   </SpaceBetween>
                 ),
+              },
+              {
+                id: 'services',
+                header: t('list.services', { environment: environment.name ?? t('environment.all', { ns: 'common' }) }),
+                cell: (p) => servicesInScope.get(p.id) ?? 0,
               },
               { id: 'railway', header: t('list.railwayId'), cell: (p) => <Box variant="code">{p.railway_project_id}</Box> },
               {

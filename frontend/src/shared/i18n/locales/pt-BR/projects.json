@@ -24,7 +24,8 @@
     "open": "Abrir projeto",
     "selectRow": "Selecionar {{name}}",
     "selectAria": "Seleção de projetos",
-    "filterNone": "Nenhum projeto selecionado"
+    "filterNone": "Nenhum projeto selecionado",
+    "services": "Serviços ({{environment}})"
   },
   "register": {
     "label": "Cadastrar projeto",
@@ -64,7 +65,8 @@
     "reportImported": "{{count}} importada(s)",
     "reportAlready": ", {{count}} já gerenciada(s)",
     "reportFailed": ", {{count}} com falha",
-    "ephemeral": "Ambientes efêmeros (PR) — {{count}}"
+    "ephemeral": "Ambientes efêmeros (PR) — {{count}}",
+    "noEnvironment": "Este projeto não tem o ambiente {{name}} no Railway."
   },
   "edit": {
     "title": "Editar projeto",
@@ -108,9 +110,7 @@
     "active": "Ativa",
     "disabled": "Desativada",
     "services": "Serviços",
-    "filterEnv": "Filtrar por ambiente",
-    "allEnvs": "Todos os ambientes",
-    "titleEnv": "{{kind}} ambiente — {{name}}",
+    "titleEnv": "{{kind}} ambiente {{environment}} — {{name}}",
     "titleAll": "{{kind}} todos — {{name}}",
     "startEnv": "Iniciar ambiente",
     "stopEnv": "Desligar ambiente",

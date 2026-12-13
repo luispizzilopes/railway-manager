@@ -73,8 +73,6 @@
     "allStates": "Todos os estados",
     "project": "Filtrar por projeto",
     "allProjects": "Todos os projetos",
-    "environment": "Filtrar por ambiente",
-    "allEnvironments": "Todos os ambientes",
     "clear": "Limpar filtros",
     "found_one": "{{count}} serviço encontrado",
     "found_other": "{{count}} serviços encontrados",
@@ -108,5 +106,9 @@
     "result": "Resultado",
     "items": "Itens",
     "skipped": "{{count}} ignorado(s)"
+  },
+  "envEmpty": {
+    "title": "Nenhum serviço gerenciado em {{name}}",
+    "body": "Troque o ambiente no cabeçalho ou importe serviços deste ambiente em um projeto."
   }
 }

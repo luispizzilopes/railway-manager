@@ -24,7 +24,8 @@
     "open": "Open project",
     "selectRow": "Select {{name}}",
     "selectAria": "Project selection",
-    "filterNone": "No project selected"
+    "filterNone": "No project selected",
+    "services": "Services ({{environment}})"
   },
   "register": {
     "label": "Register project",
@@ -64,7 +65,8 @@
     "reportImported": "{{count}} imported",
     "reportAlready": ", {{count}} already managed",
     "reportFailed": ", {{count}} failed",
-    "ephemeral": "Ephemeral environments (PR) — {{count}}"
+    "ephemeral": "Ephemeral environments (PR) — {{count}}",
+    "noEnvironment": "This project has no {{name}} environment on Railway."
   },
   "edit": {
     "title": "Edit project",
@@ -108,9 +110,7 @@
     "active": "Active",
     "disabled": "Disabled",
     "services": "Services",
-    "filterEnv": "Filter by environment",
-    "allEnvs": "All environments",
-    "titleEnv": "{{kind}} environment — {{name}}",
+    "titleEnv": "{{kind}} {{environment}} environment — {{name}}",
     "titleAll": "{{kind}} all — {{name}}",
     "startEnv": "Start environment",
     "stopEnv": "Stop environment",
