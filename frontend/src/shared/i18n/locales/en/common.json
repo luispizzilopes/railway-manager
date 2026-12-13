@@ -161,5 +161,18 @@
     "operation": "Operation",
     "result": "Result",
     "duration": "Duration"
+  },
+  "environment": {
+    "label": "Environment",
+    "current": "Environment: {{name}}",
+    "menu": "Selected environment: {{name}}. Change environment",
+    "all": "All environments",
+    "ephemeral": "Ephemeral (PR)",
+    "switchTo": "Switch to {{name}}",
+    "otherTitle": "Outside the selected environment",
+    "otherBody": "This item belongs to the {{name}} environment, not the one selected in the header.",
+    "notInProject": "This project has no managed services in the {{name}} environment.",
+    "pickOne": "Choose an environment in the header to continue.",
+    "fromHeader": "Set by the environment selected in the header."
   }
 }

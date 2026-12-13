@@ -5,7 +5,6 @@
   "emptyTitle": "No managed services",
   "emptyBody": "Import services in a project to see their logs here.",
   "project": "Project",
-  "environment": "Environment",
   "service": "Service",
   "choose": "Choose…",
   "missingTitle": "Service not found",

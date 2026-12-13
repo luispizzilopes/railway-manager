@@ -10,7 +10,6 @@ import FormField from '@cloudscape-design/components/form-field'
 import Header from '@cloudscape-design/components/header'
 import Input from '@cloudscape-design/components/input'
 import KeyValuePairs from '@cloudscape-design/components/key-value-pairs'
-import Select from '@cloudscape-design/components/select'
 import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import StatusIndicator from '@cloudscape-design/components/status-indicator'
 import Table from '@cloudscape-design/components/table'
@@ -29,6 +28,7 @@ import { ProjectDomains } from '@/shared/components/ProjectDomains/ProjectDomain
 import { RouterLink } from '@/shared/components/RouterLink/RouterLink'
 import { FreshnessNote, ServiceStatus } from '@/shared/components/ServiceStatus/ServiceStatus'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
+import { useEnvironment } from '@/shared/hooks/useEnvironment'
 import { errorMessage } from '@/shared/i18n/errors'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { KIND_LABEL, SYNC_LABEL, formatDays, relativeTime } from '@/shared/lib/format'
@@ -38,11 +38,20 @@ import { LogsPanel } from '@/features/logs/components/LogsPanel'
 
 type Flow = { kind: PowerKind; target: PowerTarget; title: string; confirm: boolean }
 
-/** Associação manual: Service ID + Environment ID, validados no Railway. */
-export function AssociateForm({ projectId, onDone }: { projectId: string; onDone: () => void }) {
+/** Associação manual: Service ID + Environment ID, validados no Railway.
+ *  O Environment ID vem preenchido com o do ambiente selecionado no cabeçalho, quando o projeto o tem. */
+export function AssociateForm({
+  projectId,
+  environmentId = '',
+  onDone,
+}: {
+  projectId: string
+  environmentId?: string
+  onDone: () => void
+}) {
   const { t } = useTranslation('projects')
   const [service, setService] = useState('')
-  const [environment, setEnvironment] = useState('')
+  const [environment, setEnvironment] = useState(environmentId)
   const [touched, setTouched] = useState(false)
   const serviceInvalid = !isUuid(service)
   const environmentInvalid = !isUuid(environment)
@@ -86,6 +95,7 @@ export function AssociateForm({ projectId, onDone }: { projectId: string; onDone
 
 function ImportInstances({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const { t } = useTranslation('projects')
+  const scope = useEnvironment()
   const discovery = useQuery({
     queryKey: ['discover-instances', projectId],
     queryFn: () => api.discoverInstances(projectId),
@@ -110,8 +120,10 @@ function ImportInstances({ projectId, onClose }: { projectId: string; onClose: (
     },
   })
   const toggle = (k: string) => setSelected((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
-  const regular = discovery.data?.environments.filter((e) => !e.environment.is_ephemeral) ?? []
-  const ephemeral = discovery.data?.environments.filter((e) => e.environment.is_ephemeral) ?? []
+  // Só o ambiente selecionado no cabeçalho é oferecido para importação.
+  const offered = discovery.data?.environments.filter((e) => scope.matches(e.environment.name)) ?? []
+  const regular = offered.filter((e) => !e.environment.is_ephemeral)
+  const ephemeral = offered.filter((e) => e.environment.is_ephemeral)
 
   const renderEnv = (env: (typeof regular)[number]) => (
     <SpaceBetween size="xs" key={env.environment.id}>
@@ -163,6 +175,9 @@ function ImportInstances({ projectId, onClose }: { projectId: string; onClose: (
           </Alert>
         )}
         {discovery.isPending && <Skeleton label={t('discover.querying')} />}
+        {discovery.data && offered.length === 0 && scope.name !== null && (
+          <Box color="text-body-secondary">{t('import.noEnvironment', { name: scope.name })}</Box>
+        )}
         {regular.map(renderEnv)}
         {ephemeral.length > 0 && (
           <ExpandableSection headerText={t('import.ephemeral', { count: ephemeral.length })}>
@@ -224,12 +239,12 @@ export function ProjectDetail() {
   const instances = useQuery({ queryKey: ['instances', id], queryFn: () => api.instances(id) })
   const environments = useQuery({ queryKey: ['environments', id], queryFn: () => api.environments(id) })
   const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard })
+  const scope = useEnvironment()
   const [modal, setModal] = useState<'import' | 'associate' | 'edit' | 'remove' | null>(null)
   const [removeInstance, setRemoveInstance] = useState<InstanceView | null>(null)
   const [flow, setFlow] = useState<Flow | null>(null)
   const [logsFor, setLogsFor] = useState<InstanceView | null>(null)
   const [logFilters, setLogFilters] = useState<LogFilterState>(DEFAULT_FILTERS)
-  const [envFilter, setEnvFilter] = useState('')
   const [tab, setTab] = useState('services')
 
   const sync = useFeedbackMutation({ mutationFn: () => api.syncProject(id), success: t('detail.synced'), invalidate: [[]] })
@@ -256,7 +271,11 @@ export function ProjectDetail() {
       .map((c) => [c.id, c]),
   )
   const views = instances.data?.instances ?? []
-  const shown = envFilter ? views.filter((v) => v.environment.id === envFilter) : views
+  // Ambiente do projeto com o nome selecionado no cabeçalho (IDs mudam de projeto para projeto).
+  const projectEnv = scope.name !== null ? environments.data?.environments.find((e) => e.name === scope.name) : undefined
+  const shown = views.filter((v) => scope.matches(v.environment.name))
+  // Logs abertos de um serviço que saiu do ambiente selecionado são fechados.
+  const openLogs = logsFor && scope.matches(logsFor.environment.name) ? logsFor : null
   const name = p?.display_name ?? p?.name ?? ''
   useBreadcrumbTail(p ? name : null)
 
@@ -264,7 +283,7 @@ export function ProjectDetail() {
   if (!p) return <Skeleton label={t('detail.loading')} />
 
   const domains = dashboard.data?.projects.find((c) => c.project.id === id)?.custom_domains
-  const envOptions = [{ value: '', label: t('detail.allEnvs') }, ...(environments.data?.environments ?? []).map((e) => ({ value: e.id, label: e.name }))]
+  const scoped = scope.name !== null
 
   const servicesTab = (
     <SpaceBetween size="m">
@@ -276,30 +295,24 @@ export function ProjectDetail() {
         header={
           <Header
             variant="h2"
-            counter={`(${views.length})`}
+            counter={`(${shown.length})`}
             actions={
               <SpaceBetween direction="horizontal" size="xs">
-                <Select
-                  ariaLabel={t('detail.filterEnv')}
-                  selectedOption={envOptions.find((o) => o.value === envFilter) ?? envOptions[0]}
-                  options={envOptions}
-                  onChange={(e) => setEnvFilter(e.detail.selectedOption.value ?? '')}
-                />
                 {canOperate &&
                   (['start', 'stop'] as const).map((kind) => (
                     <Button
                       key={kind}
-                      disabled={!ready || shown.length === 0}
+                      disabled={!ready || shown.length === 0 || (scoped && !projectEnv)}
                       onClick={() =>
                         setFlow({
                           kind,
-                          target: { type: 'project', project_id: id, environment_id: envFilter || null },
-                          title: t(envFilter ? 'detail.titleEnv' : 'detail.titleAll', { kind: KIND_LABEL[kind], name }),
+                          target: { type: 'project', project_id: id, environment_id: projectEnv?.id ?? null },
+                          title: t(scoped ? 'detail.titleEnv' : 'detail.titleAll', { kind: KIND_LABEL[kind], name, environment: scope.name }),
                           confirm: true,
                         })
                       }
                     >
-                      {t(kind === 'start' ? (envFilter ? 'detail.startEnv' : 'detail.startAll') : envFilter ? 'detail.stopEnv' : 'detail.stopAll')}
+                      {t(kind === 'start' ? (scoped ? 'detail.startEnv' : 'detail.startAll') : scoped ? 'detail.stopEnv' : 'detail.stopAll')}
                     </Button>
                   ))}
                 {canManage && <Button onClick={() => setModal('associate')}>{t('detail.associateById')}</Button>}
@@ -314,7 +327,13 @@ export function ProjectDetail() {
             {t('detail.services')}
           </Header>
         }
-        empty={<EmptyState title={t('detail.noServices')}>{t('detail.noServicesBody')}</EmptyState>}
+        empty={
+          views.length > 0 && scope.name !== null ? (
+            <EmptyState title={t('detail.noServices')}>{t('environment.notInProject', { ns: 'common', name: scope.name })}</EmptyState>
+          ) : (
+            <EmptyState title={t('detail.noServices')}>{t('detail.noServicesBody')}</EmptyState>
+          )
+        }
         columnDefinitions={[
           {
             id: 'service',
@@ -371,11 +390,11 @@ export function ProjectDetail() {
                   )}
                   <Button
                     ariaLabel={t('detail.logsOf', { service: v.service.name, environment: v.environment.name })}
-                    ariaExpanded={logsFor?.instance.id === v.instance.id}
+                    ariaExpanded={openLogs?.instance.id === v.instance.id}
                     disabled={v.instance.not_found}
                     onClick={() => {
                       setLogFilters(DEFAULT_FILTERS)
-                      setLogsFor(logsFor?.instance.id === v.instance.id ? null : v)
+                      setLogsFor(openLogs?.instance.id === v.instance.id ? null : v)
                     }}
                   >
                     {t('detail.logs')}
@@ -391,18 +410,18 @@ export function ProjectDetail() {
           },
         ]}
       />
-      {logsFor && (
+      {openLogs && (
         <LogsPanel
           // Trocar de serviço recomeça o painel (filtros e acompanhamento).
-          key={logsFor.instance.id}
-          instanceId={logsFor.instance.id}
+          key={openLogs.instance.id}
+          instanceId={openLogs.instance.id}
           filters={logFilters}
           onChange={setLogFilters}
-          fileName={`${name}-${logsFor.service.name}-${logsFor.environment.name}`}
-          title={t('detail.logsOf', { service: logsFor.service.name, environment: logsFor.environment.name })}
+          fileName={`${name}-${openLogs.service.name}-${openLogs.environment.name}`}
+          title={t('detail.logsOf', { service: openLogs.service.name, environment: openLogs.environment.name })}
           actions={
             <SpaceBetween direction="horizontal" size="xs">
-              <RouterLink to={`/logs?${filtersToParams(logFilters, new URLSearchParams({ instance: logsFor.instance.id })).toString()}`}>
+              <RouterLink to={`/logs?${filtersToParams(logFilters, new URLSearchParams({ instance: openLogs.instance.id })).toString()}`}>
                 {t('detail.fullScreen')}
               </RouterLink>
               <Button variant="inline-link" onClick={() => setLogsFor(null)}>
@@ -508,7 +527,7 @@ export function ProjectDetail() {
           activeTabId={tab}
           onChange={(e) => setTab(e.detail.activeTabId)}
           tabs={[
-            { id: 'services', label: `${t('detail.tabServices')} (${views.length})`, content: tab === 'services' ? servicesTab : null },
+            { id: 'services', label: `${t('detail.tabServices')} (${shown.length})`, content: tab === 'services' ? servicesTab : null },
             {
               id: 'environments',
               label: environments.data ? `${t('detail.tabEnvironments')} (${environments.data.environments.length})` : t('detail.tabEnvironments'),
@@ -526,7 +545,7 @@ export function ProjectDetail() {
       {modal === 'import' && <ImportInstances projectId={id} onClose={() => setModal(null)} />}
       {modal === 'associate' && (
         <Modal title={t('detail.associateTitle')} onClose={() => setModal(null)}>
-          <AssociateForm projectId={id} onDone={() => setModal(null)} />
+          <AssociateForm projectId={id} environmentId={projectEnv?.railway_environment_id} onDone={() => setModal(null)} />
         </Modal>
       )}
       {modal === 'edit' && <EditProject project={p} onClose={() => setModal(null)} />}

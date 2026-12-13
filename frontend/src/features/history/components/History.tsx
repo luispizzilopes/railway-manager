@@ -13,8 +13,8 @@ import SpaceBetween from '@/shared/components/SpaceBetween/SpaceBetween'
 import StatusIndicator, { type StatusIndicatorProps } from '@cloudscape-design/components/status-indicator'
 import Table from '@cloudscape-design/components/table'
 import ColumnLayout from '@cloudscape-design/components/column-layout'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { type FormEvent, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
@@ -22,10 +22,12 @@ import { api } from '@/shared/api/client'
 import type { HistoryEntry, HistoryFilters, ItemResult } from '@/shared/api/types'
 import { ServiceStatus } from '@/shared/components/ServiceStatus/ServiceStatus'
 import { EmptyState, ErrorState } from '@/shared/components/States/States'
+import { useEnvironment } from '@/shared/hooks/useEnvironment'
 import { KIND_LABEL, RESULT_LABEL, formatDateTime, formatDuration, shortId } from '@/shared/lib/format'
 import { DATE_HINT } from '@/shared/lib/brand'
 
-const FILTER_KEYS = ['project', 'service', 'environment', 'kind', 'result', 'trigger', 'from', 'to'] as const
+// O ambiente não é filtro da tela: vem do cabeçalho (ambiente global).
+const FILTER_KEYS = ['project', 'service', 'kind', 'result', 'trigger', 'from', 'to'] as const
 const PER_PAGE = 50
 
 export function filtersFrom(params: URLSearchParams): HistoryFilters {
@@ -56,12 +58,31 @@ export function History() {
   const filters = filtersFrom(params)
   const [draft, setDraft] = useState<HistoryFilters>(filters)
   const [openId, setOpenId] = useState<string | null>(null)
+  const environment = useEnvironment()
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const history = useQuery({
-    queryKey: ['history', filters],
-    queryFn: () => api.history({ ...filters }),
-    placeholderData: keepPreviousData,
+    queryKey: ['history', filters, environment.name],
+    queryFn: () => api.history({ ...filters, environment: environment.name ?? undefined }),
+    enabled: environment.ready,
+    // Mantém a página anterior ao paginar/filtrar, mas nunca mostra linhas de outro ambiente.
+    placeholderData: (previous, query) => (query?.queryKey[2] === environment.name ? previous : undefined),
   })
+
+  // Trocar de ambiente volta à primeira página (a página atual pode não existir no outro).
+  const lastEnvironment = useRef(environment.name)
+  useEffect(() => {
+    if (lastEnvironment.current === environment.name) return
+    lastEnvironment.current = environment.name
+    setOpenId(null)
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('page')
+        return next
+      },
+      { replace: true },
+    )
+  }, [environment.name, setParams])
 
   function apply(e: FormEvent) {
     e.preventDefault()
@@ -124,9 +145,6 @@ export function History() {
               </FormField>
               <FormField stretch label={t('serviceId')}>
                 <Input value={draft.service ?? ''} onChange={(e) => set('service')(e.detail.value)} />
-              </FormField>
-              <FormField stretch label={t('environment')}>
-                <Input placeholder={t('envPlaceholder')} value={draft.environment ?? ''} onChange={(e) => set('environment')(e.detail.value)} />
               </FormField>
               <FormField stretch label={t('kind')}>
                 {choose('kind', t('all'), [

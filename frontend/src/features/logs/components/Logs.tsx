@@ -11,15 +11,18 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
 import { api } from '@/shared/api/client'
+import { EnvironmentMismatch } from '@/shared/components/EnvironmentNotice/EnvironmentNotice'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
+import { useEnvironment } from '@/shared/hooks/useEnvironment'
 import { type LogFilterState, filtersToParams, paramsToFilters } from '@/features/logs/lib/filters'
 import { LogsPanel } from './LogsPanel'
 
-/** Escolha do serviço (projeto → ambiente → serviço) e logs dele, com o estado na URL. */
+/** Escolha do serviço (projeto → serviço, no ambiente do cabeçalho) e logs dele, com o estado na URL. */
 export function Logs() {
   const { t } = useTranslation('logs')
   const [params, setParams] = useSearchParams()
   const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard })
+  const environment = useEnvironment()
   const instanceId = params.get('instance') ?? ''
   const filters = useMemo(() => paramsToFilters(params), [params])
 
@@ -40,26 +43,21 @@ export function Logs() {
       ),
     [dashboard.data],
   )
+  // Só os serviços do ambiente selecionado no cabeçalho entram nos seletores.
+  const { matches } = environment
+  const inScope = useMemo(() => options.filter((o) => matches(o.environmentName)), [options, matches])
   const found = options.find((o) => o.id === instanceId)
   const [projectId, setProjectId] = useState('')
-  const [environmentId, setEnvironmentId] = useState('')
-  // Ao abrir por link (ou trocar de instância), os seletores seguem a instância da URL.
+  // Ao abrir por link (ou trocar de instância), o projeto segue a instância da URL.
   useEffect(() => {
-    if (found) {
-      setProjectId(found.projectId)
-      setEnvironmentId(found.environmentId)
-    }
+    if (found) setProjectId(found.projectId)
   }, [found])
 
   const projects = useMemo(
-    () => [...new Map(options.map((o) => [o.projectId, o.projectName])).entries()],
-    [options],
+    () => [...new Map(inScope.map((o) => [o.projectId, o.projectName])).entries()],
+    [inScope],
   )
-  const environments = useMemo(
-    () => [...new Map(options.filter((o) => o.projectId === projectId).map((o) => [o.environmentId, o.environmentName])).entries()],
-    [options, projectId],
-  )
-  const services = options.filter((o) => o.projectId === projectId && o.environmentId === environmentId)
+  const services = inScope.filter((o) => o.projectId === projectId)
 
   function chooseInstance(id: string) {
     const next = new URLSearchParams(params)
@@ -83,38 +81,31 @@ export function Logs() {
   if (!dashboard.data) return <Skeleton label={t('loadingServices')} />
 
   const missing = Boolean(instanceId) && !found
+  // Instância de outro ambiente (link antigo ou troca no cabeçalho): não mostra os logs dela.
+  const elsewhere = found && !environment.matches(found.environmentName) ? found.environmentName : null
 
   const choose = { value: '', label: t('choose') }
   const projectOptions = [choose, ...projects.map(([id, name]) => ({ value: id, label: name }))]
-  const environmentOptions = [choose, ...environments.map(([id, name]) => ({ value: id, label: name }))]
-  const serviceOptions = [choose, ...services.map((x) => ({ value: x.id, label: x.service }))]
+  // Com "todos os ambientes", o mesmo serviço aparece uma vez por ambiente.
+  const serviceOptions = [
+    choose,
+    ...services.map((x) => ({ value: x.id, label: environment.name === null ? `${x.service} · ${x.environmentName}` : x.service })),
+  ]
 
   return (
     <ContentLayout header={<Header variant="h1" description={t('pageSubtitle')}>{t('title')}</Header>}>
       <SpaceBetween size="l">
-        {options.length === 0 ? (
+        {inScope.length === 0 ? (
           <EmptyState title={t('emptyTitle')}>{t('emptyBody')}</EmptyState>
         ) : (
           <Container>
-            <ColumnLayout columns={3}>
+            <ColumnLayout columns={2}>
               <FormField stretch label={t('project')}>
                 <Select
                   selectedOption={projectOptions.find((o) => o.value === projectId) ?? choose}
                   options={projectOptions}
                   onChange={(e) => {
                     setProjectId(e.detail.selectedOption.value ?? '')
-                    setEnvironmentId('')
-                    chooseInstance('')
-                  }}
-                />
-              </FormField>
-              <FormField stretch label={t('environment')}>
-                <Select
-                  selectedOption={environmentOptions.find((o) => o.value === environmentId) ?? choose}
-                  options={environmentOptions}
-                  disabled={!projectId}
-                  onChange={(e) => {
-                    setEnvironmentId(e.detail.selectedOption.value ?? '')
                     chooseInstance('')
                   }}
                 />
@@ -123,7 +114,7 @@ export function Logs() {
                 <Select
                   selectedOption={serviceOptions.find((o) => o.value === (found ? instanceId : '')) ?? choose}
                   options={serviceOptions}
-                  disabled={!environmentId}
+                  disabled={services.length === 0}
                   onChange={(e) => chooseInstance(e.detail.selectedOption.value ?? '')}
                 />
               </FormField>
@@ -133,6 +124,8 @@ export function Logs() {
 
         {missing ? (
           <EmptyState title={t('missingTitle')}>{t('missingBody')}</EmptyState>
+        ) : elsewhere ? (
+          <EnvironmentMismatch name={elsewhere} />
         ) : found ? (
           <LogsPanel
             // A troca de serviço recomeça o estado interno do painel.
@@ -143,7 +136,7 @@ export function Logs() {
             fileName={`${found.projectName}-${found.service}-${found.environmentName}`}
             title={`${found.service} · ${found.environmentName}`}
           />
-        ) : options.length > 0 ? (
+        ) : inScope.length > 0 ? (
           <EmptyState title={t('pickTitle')}>{t('pickBody')}</EmptyState>
         ) : null}
       </SpaceBetween>

@@ -6,8 +6,6 @@
   "all": "All",
   "allF": "All",
   "serviceId": "Railway Service ID",
-  "environment": "Environment",
-  "envPlaceholder": "e.g. production",
   "kind": "Type",
   "result": "Result",
   "trigger": "Source",

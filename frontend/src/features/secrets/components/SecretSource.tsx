@@ -37,6 +37,8 @@ import { ConfirmDialog, Modal } from '@/shared/components/Modal/Modal'
 import { RouterLink } from '@/shared/components/RouterLink/RouterLink'
 import { ServiceStatus } from '@/shared/components/ServiceStatus/ServiceStatus'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
+import { EnvironmentMismatch } from '@/shared/components/EnvironmentNotice/EnvironmentNotice'
+import { useEnvironment } from '@/shared/hooks/useEnvironment'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { errorMessage } from '@/shared/i18n/errors'
 import { formatDateTime, relativeTime } from '@/shared/lib/format'
@@ -57,6 +59,7 @@ function BindingDialog({
 }) {
   const { t } = useTranslation('secrets')
   const kind: SourceTarget['kind'] = source.target.kind
+  const scope = useEnvironment()
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
   const [project, setProject] = useState(binding ? '' : source.project_id)
   const instances = useQuery({
@@ -110,9 +113,11 @@ function BindingDialog({
     ...(projects.data?.projects ?? []).map((pr) => ({ value: pr.id, label: pr.display_name ?? pr.name })),
   ]
   const choose: SelectProps.Option = { value: '', label: t('create.choose') }
+  // Serviços do ambiente do cabeçalho; o já vinculado (edição) continua na lista.
+  const offered = (instances.data ?? []).filter((v) => scope.matches(v.environment.name) || v.instance.id === binding?.service_instance_id)
   const instanceOptions: SelectProps.Option[] = [
     choose,
-    ...(instances.data ?? []).map((v) => ({
+    ...offered.map((v) => ({
       value: v.instance.id,
       label: t('binding.instanceOption', { service: v.service.name, environment: v.environment.name }),
     })),
@@ -486,6 +491,7 @@ export function SecretSource() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const allowed = useSession().can('admin')
+  const environment = useEnvironment()
   const source = useQuery({ queryKey: ['secret-source', id], queryFn: () => api.secretSource(id), enabled: allowed })
   const [editing, setEditing] = useState<BindingView | 'new' | null>(null)
   const [removing, setRemoving] = useState<BindingView | 'source' | null>(null)
@@ -518,6 +524,8 @@ export function SecretSource() {
   if (source.error) return <ErrorState error={source.error} onRetry={() => void source.refetch()} />
   const s = source.data
   if (!s) return <Skeleton />
+  // Fonte de outro ambiente (link ou troca no cabeçalho): nada dela é mostrado até trocar.
+  if (!environment.matches(s.environment_name)) return <EnvironmentMismatch name={s.environment_name} />
 
   return (
     <ContentLayout

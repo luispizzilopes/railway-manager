@@ -32,6 +32,7 @@ import type {
 import { Modal } from '@/shared/components/Modal/Modal'
 import { RouterLink } from '@/shared/components/RouterLink/RouterLink'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
+import { useEnvironment } from '@/shared/hooks/useEnvironment'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { formatDateTime, relativeTime } from '@/shared/lib/format'
 import { useBreadcrumbTail } from '@/app/layout/breadcrumbs'
@@ -96,8 +97,8 @@ const pick = (options: SelectProps.Option[], value: string) => options.find((o) 
 
 function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: string) => void }) {
   const { t } = useTranslation('secrets')
+  const scope = useEnvironment()
   const candidates = useQuery({ queryKey: ['secret-candidates', project], queryFn: () => api.secretCandidates(project) })
-  const [env, setEnv] = useState('')
   const [kind, setKind] = useState<SourceTarget['kind']>('database')
   const [target, setTarget] = useState('')
   const [engine, setEngine] = useState<DatabaseEngine | ''>('')
@@ -106,7 +107,9 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
   const [length, setLength] = useState(String(LENGTH_DEFAULT))
   const [charset, setCharset] = useState<SecretCharset>('alphanumeric')
 
-  const environment: EnvironmentCandidates | undefined = candidates.data?.find((e) => e.railway_environment_id === env)
+  // O ambiente da nova fonte é o selecionado no cabeçalho (o formulário só abre com um escolhido).
+  const environment: EnvironmentCandidates | undefined = candidates.data?.find((e) => e.name === scope.name)
+  const env = environment?.railway_environment_id ?? ''
   const create = useFeedbackMutation({
     mutationFn: () =>
       api.createSecretSource({
@@ -140,7 +143,6 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
   const customReady = validVariableName(variable) && validLength(length)
   const ready = env && target && (kind === 'bucket' || (kind === 'database' ? engine : customReady))
   const choose: SelectProps.Option = { value: '', label: t('create.choose') }
-  const envOptions = [choose, ...(candidates.data ?? []).map((e) => ({ value: e.railway_environment_id, label: e.name }))]
   const serviceOptions = [choose, ...(environment?.databases ?? []).map((d) => ({ value: d.railway_service_id, label: d.name }))]
   const dbOptions = [
     choose,
@@ -164,15 +166,12 @@ function CreateSourceForm({ project, onDone }: { project: string; onDone: (id: s
           <ErrorState error={candidates.error} onRetry={() => void candidates.refetch()} retrying={candidates.isFetching} />
           {candidates.isPending && <Skeleton />}
           {candidates.data && (
-            <FormField stretch label={t('create.environment')}>
-              <Select
-                selectedOption={pick(envOptions, env) ?? choose}
-                options={envOptions}
-                onChange={(e) => {
-                  setEnv(e.detail.selectedOption.value ?? '')
-                  setTarget('')
-                }}
-              />
+            <FormField stretch label={t('create.environment')} description={t('environment.fromHeader', { ns: 'common' })}>
+              {environment ? (
+                <Box variant="code">{environment.name}</Box>
+              ) : (
+                <Box color="text-status-error">{t('create.noEnvironment', { name: scope.name })}</Box>
+              )}
             </FormField>
           )}
           {environment && (
@@ -284,10 +283,12 @@ export function Secrets() {
   const allowed = useSession().can('admin')
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects, enabled: allowed })
   const sources = useQuery({ queryKey: ['secret-sources'], queryFn: api.secretSources, enabled: allowed })
+  const environment = useEnvironment()
 
   if (!allowed) return <Box color="text-body-secondary">{t('denied')}</Box>
   const list = projects.data?.projects
-  const byProject = (id: string) => sources.data?.filter((s) => s.project_id === id) ?? []
+  // Contagens e última rotação só das fontes do ambiente selecionado no cabeçalho.
+  const byProject = (id: string) => sources.data?.filter((s) => s.project_id === id && environment.matches(s.environment_name)) ?? []
   return (
     <ContentLayout header={<Header variant="h1" description={t('subtitle')}>{t('title')}</Header>}>
       <SpaceBetween size="m">
@@ -342,14 +343,17 @@ export function ProjectSecrets() {
   const [started, setStarted] = useState<Started[] | null>(null)
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.project(projectId), enabled: allowed })
   const sources = useQuery({ queryKey: ['secret-sources'], queryFn: api.secretSources, enabled: allowed })
+  const environment = useEnvironment()
   const p = project.data?.project
   useBreadcrumbTail(p ? (p.display_name ?? p.name) : null)
 
   if (!allowed) return <Box color="text-body-secondary">{t('denied')}</Box>
   if (project.error) return <ErrorState error={project.error} onRetry={() => void project.refetch()} />
-  const own = sources.data?.filter((s) => s.project_id === projectId)
+  // Fontes do projeto no ambiente do cabeçalho: "rotacionar todas" também fica restrito a elas.
+  const own = sources.data?.filter((s) => s.project_id === projectId && environment.matches(s.environment_name))
+  // Uma fonte pertence a um único ambiente: com "todos os ambientes" não há onde cadastrá-la.
   const newButton = (
-    <Button variant="primary" onClick={() => setCreating(true)}>
+    <Button variant="primary" disabled={environment.name === null} disabledReason={t('environment.pickOne', { ns: 'common' })} onClick={() => setCreating(true)}>
       {t('create.open')}
     </Button>
   )
@@ -406,7 +410,7 @@ export function ProjectSecrets() {
         )}
       </SpaceBetween>
 
-      {creating && (
+      {creating && environment.name !== null && (
         <Modal title={t('create.title')} onClose={() => setCreating(false)}>
           <CreateSourceForm
             project={projectId}

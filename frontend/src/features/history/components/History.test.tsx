@@ -1,9 +1,10 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 
 import { PROJECT } from '@/test/fixtures'
 import { chooseOption, mockFetch, renderWithProviders } from '@/test/utils'
+import { writeEnvironment } from '@/shared/lib/environment'
 import { History, filtersFrom } from './History'
 
 const EMPTY = { items: [], total: 0, page: 1, per_page: 50 }
@@ -24,14 +25,58 @@ describe('histórico', () => {
     renderWithProviders(<History />, { route: '/history?page=3' })
     await screen.findByText('Nenhuma operação encontrada com esses filtros.')
     await chooseOption(/Projeto/, 'loja')
-    await userEvent.type(screen.getByLabelText('Ambiente'), 'staging')
     await chooseOption(/Resultado/, 'Falhou')
     await userEvent.click(screen.getByRole('button', { name: 'Filtrar' }))
     await waitFor(() =>
-      expect(screen.getByTestId('location')).toHaveTextContent(
-        `/history?project=${PROJECT.railway_project_id}&environment=staging&result=failed`,
-      ),
+      expect(screen.getByTestId('location')).toHaveTextContent(`/history?project=${PROJECT.railway_project_id}&result=failed`),
     )
+    // O ambiente não é mais um campo da tela: vem do cabeçalho.
+    expect(screen.queryByLabelText('Ambiente')).not.toBeInTheDocument()
+  })
+
+  it('consulta só o ambiente selecionado no cabeçalho e não mostra dados do anterior ao trocar', async () => {
+    window.localStorage.setItem('rm:environment', 'staging')
+    const row = (env: string) => ({
+      item: {
+        id: `it-${env}`,
+        operation_id: 'op-1',
+        service_instance_id: 'i-1',
+        label: { project_id: 'p-1', project_name: 'loja', railway_project_id: 'rp', service_name: `api-${env}`, railway_service_id: 'rs', environment_name: env, railway_environment_id: 're' },
+        previous_state: 'running',
+        desired_state: 'stopped',
+        final_state: 'stopped',
+        deployment_id: null,
+        result: 'succeeded',
+        error_message: null,
+        started_at: null,
+        finished_at: null,
+        duration_ms: 1000,
+      },
+      kind: 'stop',
+      scope: 'instance',
+      requested_by: 'chefe',
+      trigger: 'manual',
+      schedule_name: null,
+      scheduled_action_label: null,
+      operation_status: 'succeeded',
+      created_at: '2026-11-17T21:00:05Z',
+    })
+    const calls = mockFetch({
+      'GET /api/projects': { projects: [PROJECT] },
+      'GET /api/history': (call: { url: string }) => {
+        const env = new URLSearchParams(call.url.split('?')[1]).get('environment') ?? ''
+        return { json: { items: [row(env)], total: 1, page: 1, per_page: 50 } }
+      },
+    })
+    renderWithProviders(<History />, { route: '/history?page=2' })
+    expect(await screen.findByText('api-staging')).toBeInTheDocument()
+    expect(new URLSearchParams(calls.find((c) => c.url.startsWith('/api/history'))!.url.split('?')[1]).get('environment')).toBe('staging')
+
+    act(() => writeEnvironment('production'))
+    // Enquanto a nova consulta não volta, nada do ambiente anterior fica na tabela.
+    expect(screen.queryByText('api-staging')).not.toBeInTheDocument()
+    expect(await screen.findByText('api-production')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/history$/))
   })
 
   it('origem "ação agendada" no filtro e na linha', async () => {
@@ -86,6 +131,7 @@ describe('histórico', () => {
   })
 
   it('filtersFrom ignora vazios e página 1', () => {
-    expect(filtersFrom(new URLSearchParams('kind=&page=1&environment=prod'))).toEqual({ environment: 'prod' })
+    // `environment` de links antigos é ignorado: o ambiente vem do cabeçalho.
+    expect(filtersFrom(new URLSearchParams('kind=&page=1&environment=prod&result=failed'))).toEqual({ result: 'failed' })
   })
 })

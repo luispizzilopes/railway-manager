@@ -19,18 +19,19 @@ import Tabs from '@cloudscape-design/components/tabs'
 import TextFilter from '@cloudscape-design/components/text-filter'
 import TimeInput from '@cloudscape-design/components/time-input'
 import ToggleButton from '@cloudscape-design/components/toggle-button'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { type FormEvent, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 
 import { ApiError, api } from '@/shared/api/client'
-import type { Project, RunStatus, ScheduleInput, ScheduleView, ScheduleWindow } from '@/shared/api/types'
+import type { ActionTarget, Dashboard, Project, RunStatus, ScheduleInput, ScheduleView, ScheduleWindow } from '@/shared/api/types'
 import { ConfirmDialog, Modal } from '@/shared/components/Modal/Modal'
 import { EmptyState, ErrorState, Skeleton } from '@/shared/components/States/States'
 import { i18n } from '@/shared/i18n'
 import { errorMessage } from '@/shared/i18n/errors'
 import { useCloudscapeStrings } from '@/shared/i18n/CloudscapeI18n'
+import { useEnvironment } from '@/shared/hooks/useEnvironment'
 import { useFeedbackMutation } from '@/shared/hooks/useFeedbackMutation'
 import { useTableCollection } from '@/shared/hooks/useTableCollection'
 import { OperationResult } from '@/shared/components/OperationFlow/OperationFlow'
@@ -65,6 +66,42 @@ const projectName = (projects: Project[] | undefined, id: string) => {
 function windowsLabel(windows: ScheduleWindow[]): string {
   return windows.map((w) => `${w.start}–${w.end}`).join(', ')
 }
+
+// ---------- ambiente ----------
+
+/** ID → nome do ambiente. */
+type EnvironmentNames = Map<string, string>
+
+/** Ambiente de cada serviço gerenciado (ID da instância → nome do ambiente). */
+function instanceEnvironments(data: Dashboard | undefined): EnvironmentNames {
+  return new Map(
+    (data?.projects ?? []).flatMap((p) => p.environments.flatMap((e) => e.instances.map((i) => [i.id, e.environment.name] as const))),
+  )
+}
+
+/** Ambientes que uma agenda atinge: `null` quando vale para todos os ambientes do projeto. */
+function scheduleEnvironments(
+  view: ScheduleView,
+  environmentName: EnvironmentNames,
+  instanceEnvironment: EnvironmentNames,
+): string[] | null {
+  const target = view.schedule.target
+  if (target.type === 'project') {
+    if (!target.environment_id) return null
+    const name = environmentName.get(target.environment_id)
+    return name ? [name] : []
+  }
+  return [...new Set(target.instance_ids.map((id) => instanceEnvironment.get(id)).filter((n): n is string => Boolean(n)))]
+}
+
+/** Ambientes que uma ação pontual atinge: `null` quando vale para todos. */
+function actionEnvironments(target: ActionTarget, instanceEnvironment: EnvironmentNames): string[] | null {
+  if (target.type !== 'instances') return target.environment_name ? [target.environment_name] : null
+  return [...new Set(target.instance_ids.map((id) => instanceEnvironment.get(id)).filter((n): n is string => Boolean(n)))]
+}
+
+/** A agenda/ação aparece no ambiente selecionado quando o atinge (ou atinge todos). */
+const touches = (names: string[] | null, selected: string | null) => selected === null || names === null || names.includes(selected)
 
 // ---------- editor ----------
 
@@ -149,9 +186,9 @@ export function ScheduleEditor({
   onClose: () => void
 }) {
   const { t } = useTranslation('schedules')
+  const scope = useEnvironment()
   const [draft, setDraft] = useState<Draft>(() => draftFrom(view, defaultTimezone, projects[0]?.id ?? ''))
   const [touched, setTouched] = useState(false)
-  const errors = draftErrors(draft)
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
 
   const environments = useQuery({
@@ -159,6 +196,14 @@ export function ScheduleEditor({
     queryFn: () => api.environments(draft.project_id),
     enabled: Boolean(draft.project_id),
   })
+  // Agenda nova usa o ambiente do cabeçalho (o ID dele neste projeto); a edição mantém o ambiente já gravado.
+  const headerEnv = scope.name !== null ? environments.data?.environments.find((e) => e.name === scope.name) : undefined
+  const effective: Draft = view ? draft : { ...draft, environment_id: headerEnv?.id ?? '' }
+  const missingEnv = !view && scope.name !== null && draft.targetType === 'project' && environments.isSuccess && !headerEnv
+  const errors = [...draftErrors(effective), ...(missingEnv ? [t('errors.environment', { name: scope.name })] : [])]
+  const envLabel = effective.environment_id
+    ? (environments.data?.environments.find((e) => e.id === effective.environment_id)?.name ?? scope.name ?? '')
+    : t('editor.allEnvs')
   const instances = useQuery({
     queryKey: ['instances', draft.project_id],
     queryFn: () => api.instances(draft.project_id),
@@ -176,8 +221,8 @@ export function ScheduleEditor({
   function submit(e: FormEvent) {
     e.preventDefault()
     setTouched(true)
-    if (errors.length > 0) return
-    save.mutate(toInput(draft))
+    if (errors.length > 0 || (!view && scope.name !== null && draft.targetType === 'project' && !headerEnv)) return
+    save.mutate(toInput(effective))
   }
 
   const conflicts =
@@ -196,10 +241,10 @@ export function ScheduleEditor({
         : [...draft.instance_ids, id],
     })
   const projectOptions = projects.map((p) => ({ value: p.id, label: p.display_name ?? p.name }))
-  const environmentOptions = [
-    { value: '', label: t('editor.allEnvs') },
-    ...(environments.data?.environments ?? []).map((env) => ({ value: env.id, label: env.name })),
-  ]
+  // Serviços do ambiente selecionado; os já marcados (edição) continuam visíveis.
+  const offeredInstances = (instances.data?.instances ?? []).filter(
+    (v) => scope.matches(v.environment.name) || draft.instance_ids.includes(v.instance.id),
+  )
 
   return (
     <Modal
@@ -253,18 +298,20 @@ export function ScheduleEditor({
               />
             </FormField>
             {draft.targetType === 'project' ? (
-              <FormField stretch label={t('editor.environment')} description={t('editor.envHint')}>
-                <Select
-                  selectedOption={environmentOptions.find((o) => o.value === draft.environment_id) ?? environmentOptions[0]}
-                  options={environmentOptions}
-                  onChange={(e) => set({ environment_id: e.detail.selectedOption.value ?? '' })}
-                />
+              <FormField
+                stretch
+                label={t('editor.environment')}
+                description={`${view ? t('editor.envKept') : t('environment.fromHeader', { ns: 'common' })} ${t('editor.envHint')}`}
+              >
+                <Box data-testid="schedule-environment" variant="code">
+                  {envLabel}
+                </Box>
               </FormField>
             ) : (
               <SpaceBetween size="xs">
                 <div role="group" aria-label={t('editor.services')}>
                   <SpaceBetween size="xs">
-                    {instances.data?.instances.map((v) => (
+                    {offeredInstances.map((v) => (
                       <Checkbox
                         key={v.instance.id}
                         checked={draft.instance_ids.includes(v.instance.id)}
@@ -276,7 +323,7 @@ export function ScheduleEditor({
                     ))}
                   </SpaceBetween>
                 </div>
-                {instances.data?.instances.length === 0 && <Box color="text-body-secondary">{t('editor.noServices')}</Box>}
+                {instances.data && offeredInstances.length === 0 && <Box color="text-body-secondary">{t('editor.noServices')}</Box>}
               </SpaceBetween>
             )}
 
@@ -446,6 +493,8 @@ export function ScheduleDetail({ view, onClose }: { view: ScheduleView; onClose:
 export function PendingActions() {
   const { t } = useTranslation('schedules')
   const canCancel = useSession().can('operator')
+  const scope = useEnvironment()
+  const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard })
   const actions = useQuery({
     queryKey: ['scheduled-actions', 'pending'],
     queryFn: () => api.scheduledActions('pending'),
@@ -456,8 +505,9 @@ export function PendingActions() {
     success: t('pending.cancelled'),
     invalidate: [['scheduled-actions']],
   })
-  const items = actions.data?.items ?? []
-  if (!actions.data && !actions.error) return <Skeleton label={t('pending.loading')} />
+  const byInstance = useMemo(() => instanceEnvironments(dashboard.data), [dashboard.data])
+  const items = (actions.data?.items ?? []).filter((a) => touches(actionEnvironments(a.target, byInstance), scope.name))
+  if ((!actions.data && !actions.error) || !scope.ready) return <Skeleton label={t('pending.loading')} />
   return (
     <section aria-label={t('pending.label')}>
       <SpaceBetween size="m">
@@ -501,6 +551,8 @@ export function Schedules() {
   const strings = useCloudscapeStrings()
   const schedules = useQuery({ queryKey: ['schedules'], queryFn: () => api.schedules() })
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.projects })
+  const scope = useEnvironment()
+  const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: api.dashboard })
   const [editing, setEditing] = useState<ScheduleView | 'new' | null>(null)
   const [detail, setDetail] = useState<ScheduleView | null>(null)
   const [removing, setRemoving] = useState<ScheduleView | null>(null)
@@ -529,7 +581,16 @@ export function Schedules() {
     onSuccess: () => setRemoving(null),
   })
 
-  const list = schedules.data?.schedules ?? []
+  // Nome dos ambientes-alvo: mesmas consultas (e cache) do editor e do detalhe do projeto.
+  const projectIds = [...new Set((schedules.data?.schedules ?? []).map((v) => v.schedule.project_id))]
+  const environmentLists = useQueries({
+    queries: projectIds.map((id) => ({ queryKey: ['environments', id], queryFn: () => api.environments(id) })),
+  })
+  const environmentName = new Map(environmentLists.flatMap((q) => (q.data?.environments ?? []).map((e) => [e.id, e.name] as const)))
+  const byInstance = useMemo(() => instanceEnvironments(dashboard.data), [dashboard.data])
+  const scopeReady = scope.ready && environmentLists.every((q) => !q.isPending)
+  const targetsOf = (v: ScheduleView) => scheduleEnvironments(v, environmentName, byInstance)
+  const list = scopeReady ? (schedules.data?.schedules ?? []).filter((v) => touches(targetsOf(v), scope.name)) : []
   const projectList = useMemo(() => projects.data?.projects ?? [], [projects.data])
   const { items, filteredItemsCount, collectionProps, filterProps, paginationProps, actions } = useTableCollection('schedules', list, {
     filtering: { filteringFunction: (v, text) => v.schedule.name.toLowerCase().includes(text.trim().toLowerCase()) },
@@ -550,8 +611,8 @@ export function Schedules() {
           <span role="status">{t('warnings', { warnings: warnings.join(' ') })}</span>
         </Alert>
       )}
-      {schedules.isPending && <Skeleton label={t('loading')} />}
-      {schedules.data && list.length === 0 && (
+      {(schedules.isPending || (schedules.data && !scopeReady)) && <Skeleton label={t('loading')} />}
+      {schedules.data && scopeReady && list.length === 0 && (
         <EmptyState title={t('emptyTitle')} action={canManage ? newButton : undefined}>
           {canManage ? t('emptyAdmin') : t('emptyViewer')}
         </EmptyState>
@@ -620,6 +681,11 @@ export function Schedules() {
               ),
             },
             { id: 'project', header: t('project'), cell: (v) => projectName(projectList, v.schedule.project_id) },
+            {
+              id: 'environment',
+              header: t('editor.environment'),
+              cell: (v) => targetsOf(v)?.join(', ') || t('editor.allEnvs'),
+            },
             { id: 'days', header: t('days'), cell: (v) => formatDays(v.schedule.days) },
             { id: 'windows', header: t('windows'), cell: (v) => <Box variant="code">{windowsLabel(v.schedule.windows)}</Box> },
             {
@@ -671,7 +737,7 @@ export function Schedules() {
         tabs={[
           {
             id: 'schedules',
-            label: schedules.data ? `${t('tabSchedules')} (${schedules.data.schedules.length})` : t('tabSchedules'),
+            label: schedules.data && scopeReady ? `${t('tabSchedules')} (${list.length})` : t('tabSchedules'),
             content: tab === 'schedules' ? schedulesTab : null,
           },
           {

@@ -14,6 +14,7 @@ import { roleLabel, useSession } from '@/features/auth/lib/session'
 import { Console } from '@/features/console/components/Console'
 import { ConsoleProvider, useConsole } from '@/features/console/context/ConsoleProvider'
 import type { Role } from '@/shared/api/types'
+import { useEnvironment } from '@/shared/hooks/useEnvironment'
 import { LANGUAGES, type Language, setLanguage, useLanguage } from '@/shared/i18n'
 import { useDensity } from '@/shared/lib/density'
 import { useTheme } from '@/shared/lib/theme'
@@ -123,6 +124,7 @@ function TopBar({
   const { setOpen } = useConsole()
   const { preference, setPreference } = useTheme()
   const { density, setDensity } = useDensity()
+  const environment = useEnvironment()
   const [query, setQuery] = useState('')
 
   const items = useMemo<PaletteItem[]>(() => {
@@ -134,7 +136,31 @@ function TopBar({
 
   const options: AutosuggestProps.Option[] = items.map((i) => ({ value: i.id, label: i.label, description: i.hint }))
 
+  const envItem = (name: string | null) => ({
+    id: `env:${name ?? ''}`,
+    text: name ?? t('environment.all'),
+    itemType: 'checkbox' as const,
+    checked: environment.name === name,
+  })
+  const permanent = environment.options.filter((o) => !o.ephemeral)
+  const ephemeral = environment.options.filter((o) => o.ephemeral)
+  const envText = environment.name ?? t('environment.all')
+
   const utilities: TopNavigationProps.Utility[] = [
+    {
+      type: 'menu-dropdown',
+      text: t('environment.current', { name: envText }),
+      title: t('environment.label'),
+      ariaLabel: t('environment.menu', { name: envText }),
+      items: [
+        envItem(null),
+        ...permanent.map((o) => envItem(o.name)),
+        ...(ephemeral.length > 0 ? [{ id: 'env-ephemeral', text: t('environment.ephemeral'), items: ephemeral.map((o) => envItem(o.name)) }] : []),
+      ],
+      onItemClick: (e) => {
+        if (e.detail.id.startsWith('env:')) environment.setEnvironment(e.detail.id.slice(4) || null)
+      },
+    },
     {
       type: 'menu-dropdown',
       text: cs('topNav.services'),

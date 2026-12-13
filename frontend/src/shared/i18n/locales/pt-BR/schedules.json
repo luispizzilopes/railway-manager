@@ -37,7 +37,8 @@
     "windows": "Adicione ao menos uma janela de horário.",
     "incomplete": "Janela {{n}}: horário incompleto.",
     "same": "Janela {{n}}: início e fim iguais.",
-    "instances": "Selecione ao menos um serviço."
+    "instances": "Selecione ao menos um serviço.",
+    "environment": "O projeto escolhido não tem o ambiente {{name}}."
   },
   "editor": {
     "titleEdit": "Editar agenda",
@@ -70,7 +71,8 @@
     "addWindow": "Adicionar janela",
     "windowHint": "Liga no início e desliga no fim de cada janela, nos dias marcados.",
     "created": "Agenda criada.",
-    "updated": "Agenda atualizada."
+    "updated": "Agenda atualizada.",
+    "envKept": "Ambiente definido na criação da agenda."
   },
   "detail": {
     "next": "Próximas execuções",

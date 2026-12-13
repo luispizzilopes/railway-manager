@@ -73,8 +73,6 @@
     "allStates": "All states",
     "project": "Filter by project",
     "allProjects": "All projects",
-    "environment": "Filter by environment",
-    "allEnvironments": "All environments",
     "clear": "Clear filters",
     "found_one": "{{count}} service found",
     "found_other": "{{count}} services found",
@@ -108,5 +106,9 @@
     "result": "Result",
     "items": "Items",
     "skipped": "{{count}} skipped"
+  },
+  "envEmpty": {
+    "title": "No managed services in {{name}}",
+    "body": "Switch the environment in the header or import services from this environment into a project."
   }
 }
