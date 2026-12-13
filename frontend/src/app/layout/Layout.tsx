@@ -281,7 +281,7 @@ function Shell({ onLogout, onMode, mobile }: { onLogout: () => void; onMode?: (m
     <>
       <div id="top-nav">
         {/* Exceção de layout (design.md): o TopNavigation centraliza a busca; aqui ela fica ao lado da marca. */}
-        <style>{`#top-nav [class*="awsui_search_"]:not([class*="awsui_search-expanded_"]) { margin-inline: 16px auto; }`}</style>
+        <style>{`#top-nav { position: sticky; top: 0; z-index: 1002; } #top-nav [class*="awsui_search_"]:not([class*="awsui_search-expanded_"]) { margin-inline: 16px auto; }`}</style>
         <TopBar nav={nav} mobile={mobile} onLogout={onLogout} onMode={onMode} />
       </div>
       <AppLayout
