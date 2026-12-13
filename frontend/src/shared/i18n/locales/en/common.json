@@ -66,7 +66,10 @@
     "secondsAgo": "{{count}}s ago",
     "minutesAgo": "{{count}} min ago",
     "hoursAgo": "{{count}} h ago",
-    "minutes": "{{m}} min {{s}} s"
+    "minutes": "{{m}} min {{s}} s",
+    "inSeconds": "in {{count}}s",
+    "inMinutes": "in {{count}} min",
+    "inHours": "in {{count}} h"
   },
   "ui": {
     "loading": "Loading…",
