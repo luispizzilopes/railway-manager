@@ -65,8 +65,7 @@
     "reportImported": "{{count}} importada(s)",
     "reportAlready": ", {{count}} já gerenciada(s)",
     "reportFailed": ", {{count}} com falha",
-    "ephemeral": "Ambientes efêmeros (PR) — {{count}}",
-    "noEnvironment": "Este projeto não tem o ambiente {{name}} no Railway."
+    "ephemeral": "Ambientes efêmeros (PR) — {{count}}"
   },
   "edit": {
     "title": "Editar projeto",

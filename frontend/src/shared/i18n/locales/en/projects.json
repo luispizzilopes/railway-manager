@@ -65,8 +65,7 @@
     "reportImported": "{{count}} imported",
     "reportAlready": ", {{count}} already managed",
     "reportFailed": ", {{count}} failed",
-    "ephemeral": "Ephemeral environments (PR) — {{count}}",
-    "noEnvironment": "This project has no {{name}} environment on Railway."
+    "ephemeral": "Ephemeral environments (PR) — {{count}}"
   },
   "edit": {
     "title": "Edit project",
