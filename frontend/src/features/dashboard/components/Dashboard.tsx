@@ -108,9 +108,9 @@ function Summary({ data }: { data: DashboardData }) {
             {stats.map((s) => (
               <div key={s.id} data-testid={`stat-${s.id}`}>
                 <Box variant="awsui-key-label">{s.label}</Box>
-                <Box variant="awsui-value-large">{s.value}</Box>
+                <Box variant="awsui-value-large" display="block">{s.value}</Box>
                 {s.note && (
-                  <Box variant="small" color="text-body-secondary">
+                  <Box variant="small" color="text-body-secondary" display="block">
                     {s.note}
                   </Box>
                 )}
