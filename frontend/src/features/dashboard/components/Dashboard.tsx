@@ -160,7 +160,8 @@ function AttentionPanel({
   const { t } = useTranslation('dashboard')
   if (items.length === 0) {
     return (
-      <Box margin={{ vertical: 'm' }}>
+      // Sem margem própria: o espaçamento entre blocos já vem do SpaceBetween da página.
+      <Box>
         <StatusIndicator type="success">{t('attention.none')}</StatusIndicator>
       </Box>
     )
